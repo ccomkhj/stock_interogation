@@ -1,0 +1,13 @@
+{
+  "parameters": {
+    "index": "nasdaq100",
+    "years": 3,
+    "scan_worst": 50,
+    "deep_dive": 10
+  },
+  "candidates": [
+    { "ticker": "CALM", "cagr": -0.1899, "hard_hit": false },
+    { "ticker": "DULL", "cagr": -0.1102, "hard_hit": false },
+    { "ticker": "FLAT", "cagr": -0.0034, "hard_hit": false }
+  ]
+}

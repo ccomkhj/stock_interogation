@@ -1,0 +1,353 @@
+"""CLI-level tests for the report renderer (ticket 03).
+
+Seam 2 from SPEC.md: everything here goes through the renderer's command line and
+asserts on the artifacts it writes — the HTML report and `verdicts.json`. Nothing
+imports the script's internals, so the renderer can be restructured freely.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+RENDERER = REPO_ROOT / "scripts" / "render_report.py"
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+
+MIXED_CANDIDATES = FIXTURES / "candidates-mixed.json"
+MIXED_VERDICTS = FIXTURES / "verdicts-mixed.json"
+CALM_CANDIDATES = FIXTURES / "candidates-zero-hard-hits.json"
+EMPTY_VERDICTS = FIXTURES / "verdicts-empty.json"
+
+
+def render(tmp_path: Path, *extra: str, candidates: Path = MIXED_CANDIDATES,
+           verdicts: Path = MIXED_VERDICTS, run_date: str = "2026-07-31",
+           check: bool = True) -> subprocess.CompletedProcess[str]:
+    """Invoke the renderer CLI, defaulting to the mixed fixtures in a temp tree."""
+    command = [
+        "uv", "run", "--script", str(RENDERER),
+        "--candidates", str(candidates),
+        "--verdicts", str(verdicts),
+        "--run-date", run_date,
+        "--reports-dir", str(tmp_path / "reports"),
+    ]
+    if not any(argument in ("--history", "--no-history") for argument in extra):
+        command += ["--history", str(tmp_path / "verdicts.json")]
+    command += list(extra)
+    result = subprocess.run(command, capture_output=True, text=True)
+    if check and result.returncode != 0:
+        raise AssertionError(f"renderer failed ({result.returncode}):\n{result.stderr}")
+    return result
+
+
+def report_of(result: subprocess.CompletedProcess[str]) -> str:
+    return Path(json.loads(result.stdout)["report"]).read_text()
+
+
+def section(html: str, section_id: str) -> str:
+    """The inner HTML of <section id="...">, so assertions can be scoped to one table."""
+    match = re.search(
+        rf'<section[^>]*\bid="{section_id}"[^>]*>(.*?)</section>', html, re.DOTALL
+    )
+    assert match, f"no <section id={section_id!r}> in the report"
+    return match.group(1)
+
+
+# --- the report file itself -------------------------------------------------
+
+
+def test_writes_dated_report_into_the_reports_directory(tmp_path):
+    result = render(tmp_path)
+
+    written = json.loads(result.stdout)["report"]
+    assert written == str(tmp_path / "reports" / "2026-07-31-hunt.html")
+    assert Path(written).is_file()
+
+
+def test_report_is_a_complete_html_document_with_the_run_parameters(tmp_path):
+    html = report_of(render(tmp_path))
+
+    assert html.lstrip().lower().startswith("<!doctype html>")
+    assert html.rstrip().endswith("</html>")
+    assert "2026-07-31" in html
+    for parameter in ("sp500", "5", "100", "2"):
+        assert parameter in html
+
+
+# --- summary table ----------------------------------------------------------
+
+
+def test_summary_table_carries_verdict_confidence_and_thesis_per_stock(tmp_path):
+    summary = section(report_of(render(tmp_path)), "summary")
+
+    assert "WRK" in summary and "BAD" in summary
+    assert "TEMPORARY" in summary and "PERMANENT" in summary
+    assert "medium" in summary and "high" in summary
+    assert "A cyclical trough in a business that still holds its share" in summary
+    assert "the balance sheet does not survive to see the recovery" in summary
+
+
+def test_summary_table_formats_cagr_as_a_percentage_worst_first(tmp_path):
+    summary = section(report_of(render(tmp_path)), "summary")
+
+    assert "-45.5%" in summary
+    assert "-31.2%" in summary
+    assert "-0.4551" not in summary
+    assert summary.index("BAD") < summary.index("WRK")
+
+
+def test_summary_table_badges_the_accountant_veto_only_where_it_applied(tmp_path):
+    summary = section(report_of(render(tmp_path)), "summary")
+
+    bad_row, wrk_row = summary.split("WRK")[0], summary.split("WRK")[1]
+    assert "veto" in bad_row.lower()
+    assert "veto" not in wrk_row.lower()
+
+
+# --- near-miss table --------------------------------------------------------
+
+
+def test_near_miss_table_lists_only_candidates_that_missed_the_bar(tmp_path):
+    near_misses = section(report_of(render(tmp_path)), "near-misses")
+
+    assert "NEAR" in near_misses and "-19.8%" in near_misses
+    assert "MILD" in near_misses and "-4.2%" in near_misses
+    for hard_hit in ("BAD", "WRK", "SKIP", "EDGE"):
+        assert hard_hit not in near_misses
+
+
+def test_hard_hits_beyond_the_deep_dive_cap_are_listed_not_dropped(tmp_path):
+    html = report_of(render(tmp_path))
+    unanalyzed = section(html, "unanalyzed")
+
+    assert "SKIP" in unanalyzed and "EDGE" in unanalyzed
+    assert "-25.0%" in unanalyzed and "-20.0%" in unanalyzed
+
+
+# --- per-stock persona sections --------------------------------------------
+
+
+def test_each_stock_section_shows_all_four_personas_with_stance_and_case(tmp_path):
+    panel = section(report_of(render(tmp_path)), "stock-BAD")
+
+    for persona in ("forensic-accountant", "moat-analyst", "short-seller", "contrarian"):
+        assert persona in panel
+    assert "DIES" in panel
+    assert "Net debt of $4.1bn against trailing EBITDA of $0.3bn is 13.7x" in panel
+    assert "My brief is to steelman the buy" in panel
+
+
+def test_stock_section_renders_evidence_with_links_and_as_of_dates(tmp_path):
+    panel = section(report_of(render(tmp_path)), "stock-BAD")
+
+    assert 'href="https://www.sec.gov/Archives/edgar/data/0000001/bad-10q.htm"' in panel
+    assert "10-Q, quarter ended 2026-03-31" in panel
+    assert "2026-05-12" in panel
+
+
+def test_stock_section_shows_the_judge_rationale_and_dissent(tmp_path):
+    panel = section(report_of(render(tmp_path)), "stock-BAD")
+
+    assert "forces PERMANENT regardless of how the rest of the panel landed" in panel
+    assert "would be a buy at a different point in the capital structure" in panel
+
+
+def test_prose_paragraph_breaks_survive_and_markup_is_escaped(tmp_path):
+    html = report_of(render(tmp_path))
+
+    assert "<p>The accountant returned DIES" in html
+    assert "<p>The veto is doing real work here" in html
+    assert "margins &amp; mix pressure that &lt;reverses&gt;" in html
+    assert "<reverses>" not in html
+
+
+# --- the calm-market run ----------------------------------------------------
+
+
+def test_zero_hard_hits_still_renders_a_valid_report_with_near_misses(tmp_path):
+    html = report_of(render(tmp_path, candidates=CALM_CANDIDATES, verdicts=EMPTY_VERDICTS))
+
+    assert html.rstrip().endswith("</html>")
+    near_misses = section(html, "near-misses")
+    assert "CALM" in near_misses and "-19.0%" in near_misses
+    assert "FLAT" in near_misses
+
+
+def test_zero_hard_hits_says_so_instead_of_showing_an_empty_verdict_table(tmp_path):
+    html = report_of(render(tmp_path, candidates=CALM_CANDIDATES, verdicts=EMPTY_VERDICTS))
+
+    summary = section(html, "summary")
+    assert "no stock" in summary.lower()
+    assert "<tbody>" not in summary
+    assert "forensic-accountant" not in html
+
+
+# --- verdicts.json ----------------------------------------------------------
+
+
+def test_history_records_the_run_date_parameters_and_stocks(tmp_path):
+    render(tmp_path)
+
+    history = json.loads((tmp_path / "verdicts.json").read_text())
+    assert list(history) == ["runs"]
+    (run,) = history["runs"]
+    assert run["run_date"] == "2026-07-31"
+    assert run["parameters"] == {
+        "index": "sp500", "years": 5, "scan_worst": 100, "deep_dive": 2
+    }
+    assert [stock["ticker"] for stock in run["stocks"]] == ["BAD", "WRK"]
+    assert run["stocks"][0]["judge"]["accountant_veto_applied"] is True
+    assert len(run["stocks"][0]["panel"]) == 4
+
+
+def test_history_only_holds_deep_dived_stocks_never_near_misses(tmp_path):
+    render(tmp_path)
+
+    text = (tmp_path / "verdicts.json").read_text()
+    assert "NEAR" not in text and "MILD" not in text and "SKIP" not in text
+
+
+def test_a_second_run_appends_and_leaves_the_first_run_byte_identical(tmp_path):
+    render(tmp_path)
+    first_write = (tmp_path / "verdicts.json").read_text()
+
+    render(tmp_path, run_date="2026-08-07")
+    second_write = (tmp_path / "verdicts.json").read_text()
+
+    history = json.loads(second_write)
+    assert [run["run_date"] for run in history["runs"]] == ["2026-07-31", "2026-08-07"]
+
+    assert runs_block(first_write) in second_write
+
+
+def runs_block(history_text: str) -> str:
+    """The text of the runs array's entries, exactly as written to disk."""
+    return history_text.split('"runs": [\n', 1)[1].split("\n  ]", 1)[0]
+
+
+def test_history_is_pretty_printed_so_a_new_run_diffs_as_added_lines(tmp_path):
+    render(tmp_path)
+    text = (tmp_path / "verdicts.json").read_text()
+
+    assert text.startswith('{\n  "runs": [\n')
+    assert text.endswith("\n")
+
+
+def test_no_history_flag_renders_the_report_without_touching_the_history(tmp_path):
+    result = render(tmp_path, "--no-history")
+
+    assert json.loads(result.stdout)["history"] is None
+    assert not (tmp_path / "verdicts.json").exists()
+    assert Path(json.loads(result.stdout)["report"]).is_file()
+
+
+def test_unreadable_history_fails_loudly_and_leaves_the_file_untouched(tmp_path):
+    history = tmp_path / "verdicts.json"
+    history.write_text("{ this is not json")
+
+    result = render(tmp_path, check=False)
+
+    assert result.returncode != 0
+    assert "verdicts.json" in result.stderr
+    assert history.read_text() == "{ this is not json"
+
+
+def test_history_without_a_runs_array_is_refused_rather_than_overwritten(tmp_path):
+    history = tmp_path / "verdicts.json"
+    history.write_text('{"something_else": []}')
+
+    result = render(tmp_path, check=False)
+
+    assert result.returncode != 0
+    assert "runs" in result.stderr
+    assert history.read_text() == '{"something_else": []}'
+
+
+# --- loud failure on bad input ---------------------------------------------
+
+
+def test_verdict_outside_the_fixed_enum_is_rejected_with_the_ticker_named(tmp_path):
+    verdicts = json.loads(MIXED_VERDICTS.read_text())
+    verdicts["stocks"][1]["judge"]["verdict"] = "PROBABLY_FINE"
+    broken = tmp_path / "broken-verdicts.json"
+    broken.write_text(json.dumps(verdicts))
+
+    result = render(tmp_path, verdicts=broken, check=False)
+
+    assert result.returncode != 0
+    assert "BAD" in result.stderr and "PROBABLY_FINE" in result.stderr
+    assert not (tmp_path / "reports").exists()
+
+
+def test_a_panel_missing_a_persona_is_rejected(tmp_path):
+    verdicts = json.loads(MIXED_VERDICTS.read_text())
+    verdicts["stocks"][0]["panel"] = verdicts["stocks"][0]["panel"][:3]
+    broken = tmp_path / "broken-verdicts.json"
+    broken.write_text(json.dumps(verdicts))
+
+    result = render(tmp_path, verdicts=broken, check=False)
+
+    assert result.returncode != 0
+    assert "WRK" in result.stderr and "contrarian" in result.stderr
+
+
+def test_a_stock_record_without_hard_hit_is_rejected_not_assumed(tmp_path):
+    verdicts = json.loads(MIXED_VERDICTS.read_text())
+    del verdicts["stocks"][1]["hard_hit"]
+    broken = tmp_path / "broken-verdicts.json"
+    broken.write_text(json.dumps(verdicts))
+
+    result = render(tmp_path, verdicts=broken, check=False)
+
+    assert result.returncode != 0
+    assert "hard_hit" in result.stderr
+    assert not (tmp_path / "verdicts.json").exists()
+
+
+def test_the_screens_own_hard_hit_threshold_labels_the_tables(tmp_path):
+    candidates = json.loads(MIXED_CANDIDATES.read_text())
+    candidates["hard_hit_threshold"] = -0.25
+    restated = tmp_path / "candidates-with-threshold.json"
+    restated.write_text(json.dumps(candidates))
+
+    html = report_of(render(tmp_path, candidates=restated))
+
+    assert "-25.0%/yr" in section(html, "near-misses")
+    assert "-20.0%/yr" not in html
+
+
+def test_evidence_without_a_source_url_is_rejected(tmp_path):
+    verdicts = json.loads(MIXED_VERDICTS.read_text())
+    del verdicts["stocks"][0]["panel"][1]["evidence"][0]["source_url"]
+    broken = tmp_path / "broken-verdicts.json"
+    broken.write_text(json.dumps(verdicts))
+
+    result = render(tmp_path, verdicts=broken, check=False)
+
+    assert result.returncode != 0
+    assert "source_url" in result.stderr
+
+
+def test_candidates_document_without_candidates_is_rejected(tmp_path):
+    candidates = tmp_path / "broken-candidates.json"
+    candidates.write_text('{"parameters": {"index": "sp500"}}')
+
+    result = render(tmp_path, candidates=candidates, check=False)
+
+    assert result.returncode != 0
+    assert "candidates" in result.stderr
+
+
+@pytest.mark.parametrize("missing", ["--candidates", "--verdicts"])
+def test_a_missing_input_file_reports_the_path(tmp_path, missing):
+    overrides = {"candidates": MIXED_CANDIDATES, "verdicts": MIXED_VERDICTS}
+    overrides[missing.lstrip("-")] = tmp_path / "nope.json"
+
+    result = render(tmp_path, check=False, **overrides)
+
+    assert result.returncode != 0
+    assert "nope.json" in result.stderr

@@ -1,0 +1,16 @@
+{
+  "parameters": {
+    "index": "sp500",
+    "years": 5,
+    "scan_worst": 100,
+    "deep_dive": 2
+  },
+  "candidates": [
+    { "ticker": "BAD", "cagr": -0.4551, "hard_hit": true },
+    { "ticker": "WRK", "cagr": -0.3124, "hard_hit": true },
+    { "ticker": "SKIP", "cagr": -0.2503, "hard_hit": true },
+    { "ticker": "EDGE", "cagr": -0.2, "hard_hit": true },
+    { "ticker": "NEAR", "cagr": -0.1975, "hard_hit": false },
+    { "ticker": "MILD", "cagr": -0.0421, "hard_hit": false }
+  ]
+}

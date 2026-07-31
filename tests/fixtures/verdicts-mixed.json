@@ -1,0 +1,166 @@
+{
+  "stocks": [
+    {
+      "ticker": "WRK",
+      "cagr": -0.3124,
+      "hard_hit": true,
+      "panel": [
+        {
+          "persona": "forensic-accountant",
+          "stance": "SURVIVES",
+          "confidence": "medium",
+          "thesis": "Leverage is high but the maturity wall is 2029 and free cash flow still covers interest twice over.",
+          "case": "Net debt of $2.1bn sits against trailing EBITDA of $0.9bn, so leverage is 2.3x — elevated for a cyclical, not fatal.\n\nThe nearest maturity is a $400m revolver in 2029, undrawn at the last filing. Interest coverage of 2.1x leaves room for one more down year before covenants bite.",
+          "evidence": [
+            {
+              "claim": "Net debt of $2.1bn against trailing EBITDA of $0.9bn.",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/0000000/wrk-10q.htm",
+              "source_title": "10-Q, quarter ended 2026-03-31",
+              "as_of": "2026-05-12"
+            },
+            {
+              "claim": "Revolver of $400m undrawn, maturing 2029.",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/0000000/wrk-10k.htm",
+              "source_title": "10-K, fiscal 2025",
+              "as_of": "2026-02-20"
+            }
+          ]
+        },
+        {
+          "persona": "moat-analyst",
+          "stance": "TEMPORARY",
+          "confidence": "medium",
+          "thesis": "Switching costs in containerboard are real; the decline tracks the freight cycle, not share loss.",
+          "case": "Volume is down 14% but so is the industry, and the company's share of North American containerboard has moved less than a point in three years. Pricing power returned in the last two quarters.",
+          "evidence": [
+            {
+              "claim": "North American containerboard share of 21.4%, versus 21.9% three years earlier.",
+              "source_url": "https://example.com/industry-share-2026",
+              "source_title": "Industry capacity survey 2026",
+              "as_of": "2026-04-02"
+            }
+          ]
+        },
+        {
+          "persona": "short-seller",
+          "stance": "TEMPORARY",
+          "confidence": "low",
+          "thesis": "The strongest bear case I can build is cyclical, not structural — which is itself the finding.",
+          "case": "I looked for secular substitution and found margins & mix pressure that <reverses> when freight normalizes. The permanent-impairment case needs a demand shift I cannot evidence.",
+          "evidence": [
+            {
+              "claim": "E-commerce packaging demand grew 3% year over year despite the price decline.",
+              "source_url": "https://example.com/packaging-demand",
+              "source_title": "Packaging demand tracker, Q1 2026",
+              "as_of": "2026-04-18"
+            }
+          ]
+        },
+        {
+          "persona": "contrarian",
+          "stance": "TEMPORARY",
+          "confidence": "high",
+          "thesis": "Maximum pessimism priced into a business whose replacement cost exceeds its market cap.",
+          "case": "The market is capitalizing trough earnings as though they were mid-cycle. Replacement cost of the mill base alone is roughly twice the enterprise value.",
+          "evidence": [
+            {
+              "claim": "Enterprise value of $3.4bn against an estimated $7bn mill replacement cost.",
+              "source_url": "https://example.com/mill-replacement-cost",
+              "source_title": "Sector asset-value note",
+              "as_of": "2026-06-01"
+            }
+          ]
+        }
+      ],
+      "judge": {
+        "verdict": "TEMPORARY",
+        "confidence": "medium",
+        "thesis": "A cyclical trough in a business that still holds its share and can service its debt through it.",
+        "rationale": "The accountant clears the survival bar with room, which is the precondition for any TEMPORARY verdict. The moat analyst and the contrarian both argue cycle rather than structure.\n\nDecisive: the short-seller, briefed to build the permanent case, conceded it could not evidence secular substitution. A steelman conceding against its brief carries more weight here than the two bulls combined.",
+        "dissent": "The short-seller's low confidence is a caveat rather than a dissent: it flags that a second freight-driven down year would test the 2.1x coverage the accountant leans on.",
+        "accountant_veto_applied": false
+      }
+    },
+    {
+      "ticker": "BAD",
+      "cagr": -0.4551,
+      "hard_hit": true,
+      "panel": [
+        {
+          "persona": "forensic-accountant",
+          "stance": "DIES",
+          "confidence": "high",
+          "thesis": "Covenant test in Q3 with no refinancing path; equity is the residual claim on a shrinking asset base.",
+          "case": "Net debt of $4.1bn against trailing EBITDA of $0.3bn is 13.7x. The credit agreement steps the leverage covenant down to 6.0x at the Q3 test date.\n\nThere is no disclosed refinancing commitment, and the last two bond taps priced at distressed yields. Cash burn of $90m a quarter against $210m on hand gives roughly two quarters of runway.",
+          "evidence": [
+            {
+              "claim": "Net debt of $4.1bn against trailing EBITDA of $0.3bn.",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/0000001/bad-10q.htm",
+              "source_title": "10-Q, quarter ended 2026-03-31",
+              "as_of": "2026-05-12"
+            },
+            {
+              "claim": "Leverage covenant steps down to 6.0x at the Q3 2026 test date.",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/0000001/bad-credit-agreement.htm",
+              "source_title": "Amended credit agreement, exhibit 10.1",
+              "as_of": "2025-11-04"
+            }
+          ]
+        },
+        {
+          "persona": "moat-analyst",
+          "stance": "TEMPORARY",
+          "confidence": "low",
+          "thesis": "The niche itself is defensible; the company's claim on it is what is in doubt.",
+          "case": "Regional density still deters entrants and the service contracts renew at 88%. Nothing in the competitive position explains a 45% annual decline — the balance sheet does.",
+          "evidence": [
+            {
+              "claim": "Service contract renewal rate of 88% in fiscal 2025.",
+              "source_url": "https://example.com/bad-renewals",
+              "source_title": "10-K, fiscal 2025, item 1",
+              "as_of": "2026-02-27"
+            }
+          ]
+        },
+        {
+          "persona": "short-seller",
+          "stance": "PERMANENT",
+          "confidence": "high",
+          "thesis": "Equity is an option on a refinancing nobody has agreed to underwrite.",
+          "case": "Even the bull case restructures the debt, and every realistic restructuring hands the business to the lenders. The moat, whatever it is worth, does not accrue to this equity.",
+          "evidence": [
+            {
+              "claim": "Senior notes trading at 41 cents on the dollar.",
+              "source_url": "https://example.com/bad-bond-quotes",
+              "source_title": "Bond quote sheet",
+              "as_of": "2026-06-20"
+            }
+          ]
+        },
+        {
+          "persona": "contrarian",
+          "stance": "PERMANENT",
+          "confidence": "medium",
+          "thesis": "I cannot build the maximum-pessimism case here: the pessimism is arithmetic, not sentiment.",
+          "case": "My brief is to steelman the buy, and the strongest version still requires the company to reach 2027 solvent. Two quarters of runway against a Q3 covenant test is not a sentiment problem.",
+          "evidence": [
+            {
+              "claim": "Cash of $210m against quarterly operating cash burn of $90m.",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/0000001/bad-10q.htm",
+              "source_title": "10-Q, quarter ended 2026-03-31",
+              "as_of": "2026-05-12"
+            }
+          ]
+        }
+      ],
+      "judge": {
+        "verdict": "PERMANENT",
+        "confidence": "high",
+        "thesis": "Structurally sound niche, but the balance sheet does not survive to see the recovery.",
+        "rationale": "The accountant returned DIES on a documented covenant test with roughly two quarters of runway, which forces PERMANENT regardless of how the rest of the panel landed.\n\nThe veto is doing real work here rather than rubber-stamping consensus: the moat analyst argues the franchise is intact, and it may well be — but the equity is unlikely to be the claim that owns it.",
+        "dissent": "The moat analyst holds that the business is temporarily impaired and would be a buy at a different point in the capital structure. That view survives the veto; it simply does not apply to the common.",
+        "accountant_veto_applied": true
+      }
+    }
+  ]
+}

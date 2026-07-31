@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>templeton hunt — {{run_date}}</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --ink: #16181d;
+    --muted: #5c6270;
+    --rule: #d9dce3;
+    --page: #fbfbfc;
+    --card: #ffffff;
+    --temporary: #1f6f43;
+    --permanent: #a3212b;
+    --unclear: #7a5a12;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ink: #e6e8ee;
+      --muted: #9aa1b1;
+      --rule: #333743;
+      --page: #14161b;
+      --card: #1b1e25;
+      --temporary: #63c58e;
+      --permanent: #f0808a;
+      --unclear: #dcb75a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0 auto;
+    max-width: 60rem;
+    padding: 2.5rem 1.25rem 4rem;
+    background: var(--page);
+    color: var(--ink);
+    font: 16px/1.6 ui-serif, Georgia, "Iowan Old Style", serif;
+  }
+  h1 { font-size: 1.9rem; margin: 0 0 .25rem; letter-spacing: -.01em; }
+  h2 { font-size: 1.25rem; margin: 2.75rem 0 .5rem; }
+  h3 { font-size: 1.05rem; margin: 1.75rem 0 .25rem; }
+  h4 { font-size: .95rem; margin: 0 0 .35rem; }
+  p { margin: 0 0 .85rem; }
+  a { color: inherit; }
+  .run-meta, .note, .muted {
+    color: var(--muted);
+    font: 400 .85rem/1.5 ui-sans-serif, -apple-system, "Segoe UI", sans-serif;
+  }
+  .note { margin: 0 0 .9rem; }
+  table { border-collapse: collapse; width: 100%; margin: .5rem 0 0; font-size: .92rem; }
+  th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th {
+    font: 600 .75rem/1.4 ui-sans-serif, -apple-system, "Segoe UI", sans-serif;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: var(--muted);
+  }
+  td.ticker { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; white-space: nowrap; }
+  td.number { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .verdict { font-weight: 700; letter-spacing: .02em; }
+  .verdict-TEMPORARY { color: var(--temporary); }
+  .verdict-PERMANENT { color: var(--permanent); }
+  .verdict-UNCLEAR { color: var(--unclear); }
+  .badge {
+    display: inline-block;
+    margin-left: .4rem;
+    padding: .05rem .4rem;
+    border: 1px solid currentColor;
+    border-radius: .6rem;
+    font: 600 .68rem/1.5 ui-sans-serif, -apple-system, "Segoe UI", sans-serif;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    vertical-align: .05rem;
+  }
+  .stock { margin-top: 3rem; border-top: 2px solid var(--rule); padding-top: .5rem; }
+  .stock-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .6rem; }
+  .stock-head h2 { margin: 1.25rem 0 .25rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .persona {
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: .5rem;
+    padding: 1rem 1.1rem .6rem;
+    margin: 1rem 0;
+  }
+  .persona-name {
+    font: 600 .75rem/1.4 ui-sans-serif, -apple-system, "Segoe UI", sans-serif;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: var(--muted);
+  }
+  .stance { font-weight: 700; }
+  .thesis { font-style: italic; }
+  .evidence { list-style: none; padding: 0; margin: .4rem 0 0; }
+  .evidence li { padding: .35rem 0; border-top: 1px dotted var(--rule); font-size: .88rem; }
+  footer { margin-top: 4rem; border-top: 1px solid var(--rule); padding-top: 1rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>templeton hunt</h1>
+  <p class="run-meta">
+    {{run_date}} &middot; {{index}} &middot; {{years}}-year lookback &middot;
+    scanned the worst {{scan_worst}} &middot; deep-dive cap {{deep_dive}} &middot;
+    hard hit = CAGR {{threshold}} or worse
+  </p>
+</header>
+
+<section id="summary">
+  <h2>Verdicts</h2>
+  {{summary_html}}
+</section>
+
+{{unanalyzed_html}}
+
+<section id="near-misses">
+  <h2>Near-misses</h2>
+  <p class="note">Worst performers that did not clear the {{threshold}} hard-hit bar. Not sent to the panel.</p>
+  {{nearmiss_html}}
+</section>
+
+<div class="panel">
+  {{stocks_html}}
+</div>
+
+<footer>
+  <p class="muted">
+    Rendered by templeton from the run's screen output and panel verdicts. An analytical
+    verdict on whether a decline looks temporary or permanent &mdash; not investment advice,
+    and no substitute for reading the filings yourself.
+  </p>
+</footer>
+</body>
+</html>
+
+<!-- Fragments below. The renderer strips them from the page above, fills each with one
+     record, and injects the result into the matching {{...}} placeholder. Everything the
+     report looks like lives in this file; the renderer only decides what goes where. -->
+
+<!-- BEGIN summary_table -->
+  <table>
+    <thead>
+      <tr>
+        <th>Ticker</th><th>CAGR</th><th>Verdict</th><th>Confidence</th><th>Thesis</th>
+      </tr>
+    </thead>
+    <tbody>
+{{rows_html}}
+    </tbody>
+  </table>
+<!-- END summary_table -->
+
+<!-- BEGIN summary_row -->
+      <tr>
+        <td class="ticker"><a href="#stock-{{ticker}}">{{ticker}}</a></td>
+        <td class="number">{{cagr}}</td>
+        <td><span class="verdict verdict-{{verdict}}">{{verdict}}</span>{{badge_html}}</td>
+        <td>{{confidence}}</td>
+        <td>{{thesis}}</td>
+      </tr>
+<!-- END summary_row -->
+
+<!-- BEGIN summary_empty -->
+  <p class="note">
+    No stock in the scan set cleared the {{threshold}} hard-hit bar, so the panel did not
+    run and there are no verdicts this time. The near-misses below are the worst the screen
+    found &mdash; a calm market, not a broken run.
+  </p>
+<!-- END summary_empty -->
+
+<!-- BEGIN veto_badge -->
+<span class="badge">accountant veto</span>
+<!-- END veto_badge -->
+
+<!-- BEGIN unanalyzed_section -->
+<section id="unanalyzed">
+  <h2>Hard hits beyond the deep-dive cap</h2>
+  <p class="note">
+    These cleared the {{threshold}} bar but ranked below the worst {{deep_dive}}, so no panel
+    ran on them. Raise the deep-dive count to reach them.
+  </p>
+  <table>
+    <thead><tr><th>Ticker</th><th>CAGR</th></tr></thead>
+    <tbody>
+{{rows_html}}
+    </tbody>
+  </table>
+</section>
+<!-- END unanalyzed_section -->
+
+<!-- BEGIN unanalyzed_row -->
+      <tr><td class="ticker">{{ticker}}</td><td class="number">{{cagr}}</td></tr>
+<!-- END unanalyzed_row -->
+
+<!-- BEGIN nearmiss_table -->
+  <table>
+    <thead><tr><th>Ticker</th><th>CAGR</th></tr></thead>
+    <tbody>
+{{rows_html}}
+    </tbody>
+  </table>
+<!-- END nearmiss_table -->
+
+<!-- BEGIN nearmiss_row -->
+      <tr><td class="ticker">{{ticker}}</td><td class="number">{{cagr}}</td></tr>
+<!-- END nearmiss_row -->
+
+<!-- BEGIN nearmiss_empty -->
+  <p class="note">Every candidate in the scan set cleared the hard-hit bar; there are no near-misses to list.</p>
+<!-- END nearmiss_empty -->
+
+<!-- BEGIN stock_section -->
+<section class="stock" id="stock-{{ticker}}">
+  <div class="stock-head">
+    <h2>{{ticker}}</h2>
+    <span class="verdict verdict-{{verdict}}">{{verdict}}</span>
+    <span class="muted">{{confidence}} confidence &middot; {{cagr}}/yr over {{years}}y</span>
+    {{badge_html}}
+  </div>
+  <p class="thesis">{{thesis}}</p>
+
+  {{personas_html}}
+
+  <h3>Judge</h3>
+  {{rationale_html}}
+  <h4>Dissent</h4>
+  {{dissent_html}}
+</section>
+<!-- END stock_section -->
+
+<!-- BEGIN persona_card -->
+  <article class="persona">
+    <div class="persona-name">{{persona}}</div>
+    <p><span class="stance">{{stance}}</span> <span class="muted">&middot; {{confidence}} confidence</span></p>
+    <p class="thesis">{{thesis}}</p>
+    {{case_html}}
+    <ul class="evidence">
+{{evidence_html}}
+    </ul>
+  </article>
+<!-- END persona_card -->
+
+<!-- BEGIN evidence_item -->
+      <li>{{claim}}<br><span class="muted"><a href="{{source_url}}">{{source_title}}</a> &middot; as of {{as_of}}</span></li>
+<!-- END evidence_item -->
+
+<!-- BEGIN dissent_none -->
+  <p class="note">The panel was unanimous; the judge recorded no dissent.</p>
+<!-- END dissent_none -->
