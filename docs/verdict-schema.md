@@ -90,9 +90,14 @@ becoming a formality.
 - `thesis` — one sentence; this is the one-line thesis in the report's summary table.
 - `dissent` — an empty string means genuine unanimity, not "I didn't bother". A judge that
   never records dissent has stopped reading the panel.
-- `accountant_veto_applied` — `true` exactly when the accountant returned `DIES` and that
-  forced `verdict` to `PERMANENT`. A boolean rather than prose so the veto is observably
-  applied (ticket 04's acceptance criterion) and the report can badge it.
+- `accountant_veto_applied` — `true` exactly when the accountant returned `DIES`, which is
+  also exactly when `verdict` is forced to `PERMANENT`. A boolean rather than prose so the
+  veto is observably applied (ticket 04's acceptance criterion) and the report can badge it.
+  The judge applies the veto *before* weighing the panel, so it never evaluates the
+  counterfactual "would I have reached `PERMANENT` anyway" — the flag records that the rule
+  fired, not that it changed the outcome. To keep that distinction visible, the judge is
+  required to state in `rationale` whether the rest of the panel independently pointed to
+  `PERMANENT` or whether the veto is carrying the verdict alone.
 
 ## Per-stock record
 

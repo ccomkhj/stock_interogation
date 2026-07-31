@@ -1,6 +1,6 @@
 {
   "name": "templeton",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Contrarian stock screener and persona interrogation. Ranks an index's constituents by multi-year CAGR to find the deep wrecks, then an adversarial four-persona panel and a judge decide whether each one is temporarily impaired or permanently broken.",
   "author": {
     "name": "Huijo Kim"
@@ -15,5 +15,12 @@
   "skills": [
     "./skills/hunt",
     "./skills/screen"
+  ],
+  "agents": [
+    "./agents/forensic-accountant.md",
+    "./agents/moat-analyst.md",
+    "./agents/short-seller.md",
+    "./agents/contrarian.md",
+    "./agents/judge.md"
   ]
 }

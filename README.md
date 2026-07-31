@@ -30,6 +30,30 @@ the worst 10. A **hard hit** is a lookback CAGR ≤ -20%/yr (roughly -67% cumula
 years); worst performers that miss that bar are still listed as **near-misses**, so a calm
 market never yields an empty report.
 
+## Panel agents
+
+The five agents that do the interrogating ship with the plugin and can be run on their own,
+not just as part of a hunt — useful for a second opinion on a single name:
+
+| Agent | Question it answers | What it returns |
+| --- | --- | --- |
+| `forensic-accountant` | Does it survive long enough for a recovery to matter? | stance `SURVIVES` / `DIES` |
+| `moat-analyst` | Structurally broken, or cyclically depressed? | stance `TEMPORARY` / `PERMANENT` |
+| `short-seller` | Steelmans permanent impairment, then says where it lands | stance `TEMPORARY` / `PERMANENT` |
+| `contrarian` | Steelmans the maximum-pessimism buy, then says where it lands | stance `TEMPORARY` / `PERMANENT` |
+| `judge` | Synthesizes the four into one conclusion | verdict `TEMPORARY` / `PERMANENT` / `UNCLEAR` |
+
+```
+Use the forensic-accountant agent on WOLF
+```
+
+Each returns JSON matching [`docs/verdict-schema.md`](docs/verdict-schema.md) — stance,
+confidence, one-line thesis, prose case, and evidence with real source URLs. Only the judge
+may return `UNCLEAR`; a persona that cannot tell says so through `confidence: "low"`. The
+accountant's `DIES` is a veto: it forces the judge to `PERMANENT` at any confidence, because
+a business that runs out of money before the cycle turns never delivers the recovery to
+today's shareholders.
+
 ## Install
 
 **Working in this repo:** nothing to do. `.claude/settings.json` declares the local
