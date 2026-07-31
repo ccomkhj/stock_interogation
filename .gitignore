@@ -1,6 +1,10 @@
 # Planning scratch — specs and tickets in progress, not part of the plugin
 .scratch/
 
+# Per-machine Claude Code settings; .claude/settings.json IS committed (it
+# declares the local marketplace so the plugin is enabled in this project)
+.claude/settings.local.json
+
 # Python
 __pycache__/
 *.py[cod]

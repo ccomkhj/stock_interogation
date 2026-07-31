@@ -32,11 +32,16 @@ market never yields an empty report.
 
 ## Install
 
-From a checkout of this repo:
+**Working in this repo:** nothing to do. `.claude/settings.json` declares the local
+marketplace and enables the plugin at project scope, so both commands are available in any
+Claude Code session started here.
+
+**Using it elsewhere:** add the marketplace from wherever you cloned this, at whatever scope
+suits you (`--scope user` makes it available in every project):
 
 ```
-/plugin marketplace add /path/to/stock_interogation
-/plugin install templeton@templeton
+claude plugin marketplace add /path/to/stock_interogation
+claude plugin install templeton@templeton --scope user
 ```
 
 The screen script runs through `uv` with inline (PEP 723) dependencies, so there is no Python

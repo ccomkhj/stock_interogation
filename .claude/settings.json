@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "templeton": {
+      "source": {
+        "source": "directory",
+        "path": "."
+      }
+    }
+  },
+  "enabledPlugins": {
+    "templeton@templeton": true
+  }
+}
