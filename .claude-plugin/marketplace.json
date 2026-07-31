@@ -1,0 +1,23 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "templeton",
+  "description": "Local marketplace for the templeton contrarian stock screener plugin.",
+  "owner": {
+    "name": "Huijo Kim"
+  },
+  "plugins": [
+    {
+      "name": "templeton",
+      "source": "./",
+      "description": "Find stocks the market has punished for years, then interrogate each from four adversarial angles to tell temporary impairment from permanent breakage.",
+      "category": "productivity",
+      "keywords": [
+        "stocks",
+        "value-investing",
+        "contrarian",
+        "screener",
+        "research"
+      ]
+    }
+  ]
+}
