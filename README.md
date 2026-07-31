@@ -51,7 +51,10 @@ environment to manage and no API keys to configure.
 
 Scaffold only (ticket 01). Both commands currently respond with a not-yet-implemented notice
 rather than improvising numbers. Remaining work: the screen script (02), report renderer
-(03), persona agents (04), and the hunt pipeline (05). See `SPEC.md`.
+(03), persona agents (04), and the hunt pipeline (05) — 02, 03 and 04 are independent and can
+be built in parallel. See `SPEC.md` for the full design and
+[`docs/verdict-schema.md`](docs/verdict-schema.md) for the pinned shapes that cross stage
+boundaries (persona verdicts, judge verdicts, `verdicts.json`).
 
 ## Not investment advice
 
