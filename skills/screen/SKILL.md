@@ -22,16 +22,13 @@ skill's own base directory to resolve it — do not guess an absolute path). Run
 uv run --script <plugin root>/scripts/screen.py [options]
 ```
 
-Map what the user said onto the descriptive long flags. Never show them the flags; they
-asked in prose and should get a table back.
+Map what the user said onto the script's descriptive long flags. Never show them the flags;
+they asked in prose and should get a table back. Some worked examples:
 
-| They said | You run |
-| --- | --- |
-| _(nothing)_ | `uv run --script .../screen.py` |
-| "nasdaq, last 3 years" | `--index nasdaq100 --years 3` |
-| "worst 50 of the S&P 500" | `--scan-worst 50` |
-| "the dow over the last decade" | `--index dow --years 10` |
-| "just the 20 worst, 3 year lookback" | `--years 3 --scan-worst 20` |
+Bare invocation needs nothing added — the defaults are already S&P 500, 5 years, worst 100.
+"Nasdaq, last 3 years" becomes `--index nasdaq100 --years 3`. "Worst 50 of the S&P 500"
+becomes `--scan-worst 50`. "The dow over the last decade" becomes `--index dow --years 10`.
+"Just the 20 worst, 3 year lookback" becomes `--years 3 --scan-worst 20`.
 
 Known indexes are `sp500`, `nasdaq100` and `dow`; the script also accepts the obvious
 aliases (`nasdaq`, `spx`, `djia`). If the user names a pond that isn't there (KOSPI, FTSE,
@@ -48,7 +45,7 @@ The script prints a JSON document to stdout. Read it and render, using only valu
 document — CAGRs, prices and cumulative returns are already computed:
 
 ```
-S&P 500 · 5-year lookback · 503 constituents priced · worst 100 scanned
+S&P 500 · 5-year lookback · 501 of 503 constituents priced · worst 100 scanned
 
 Hard hits — CAGR ≤ -20%/yr (12)
 
@@ -72,8 +69,10 @@ Near-misses — worst performers that missed the bar (88, showing 10)
   S&P 500 constituent is down 20%/yr or worse over five years — the market has been calm"),
   then show the near-misses, which is precisely what they're for.
 - If `excluded` is non-empty, mention the count in one line — those are usually recent index
-  additions with too little price history to annualise, which is worth knowing but not worth
-  a table.
+  additions that cannot fill the lookback window, which is worth knowing but not worth a
+  table. Say `priced` out of `universe_size` in the header so a shrunken universe is visible
+  rather than implied; if a large fraction was excluded, the price source is misbehaving and
+  the user should hear that before they read the ranking.
 - Close by mentioning that `/templeton:hunt` runs the same screen and then interrogates the
   persona panel over `deep_dive_set` — name the count, since that is the run's cost driver.
 

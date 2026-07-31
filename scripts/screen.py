@@ -52,8 +52,15 @@ PriceHistories = dict[str, list[tuple[dt.date, float]]]
 produce and the only shape the ranking logic knows about."""
 
 DAYS_PER_YEAR = 365.25
-MIN_YEARS_OF_DATA = 0.5
-"""Below this span a CAGR is an extrapolation, not a measurement; the ticker is excluded."""
+
+MIN_WINDOW_COVERAGE = 0.9
+"""A ticker must cover at least this fraction of the requested lookback to be ranked.
+
+The scan set is "the N worst performers (by lookback CAGR)" (SPEC.md) -- one window,
+compared like with like. Annualising a short history would break that: six months of
+-15% compounds to about -28%/yr on paper and would outrank genuine multi-year wrecks,
+putting a stock the market never punished for years at the top of the deep-dive set.
+Tickers that cannot fill the window are excluded with a stated reason instead."""
 
 
 USER_AGENT = "templeton-screen/0.1 (+https://github.com/ccomkhj; contrarian stock screen)"
@@ -160,21 +167,23 @@ class Candidate:
         }
 
 
-def compute_candidate(ticker: str, history: list[tuple[dt.date, float]]) -> Candidate:
-    """CAGR from the first and last usable closes, or InsufficientHistory if there are
-    not two of them far enough apart to annualise."""
+def compute_candidate(
+    ticker: str, history: list[tuple[dt.date, float]], lookback_years: int
+) -> Candidate:
+    """CAGR from the first and last usable closes, or InsufficientHistory if the ticker
+    cannot fill enough of the requested lookback window to be compared fairly."""
     usable = sorted(
         (date, close)
         for date, close in history
         if close is not None and math.isfinite(close) and close > 0
     )
     if len(usable) < 2:
-        raise InsufficientHistory(ticker, "fewer than two usable closes")
+        raise InsufficientHistory(ticker, "no usable closes from the price source")
 
     (start_date, start_price), (end_date, end_price) = usable[0], usable[-1]
     years = (end_date - start_date).days / DAYS_PER_YEAR
-    if years < MIN_YEARS_OF_DATA:
-        raise InsufficientHistory(ticker, f"only {years:.2f}y of price history")
+    if years < lookback_years * MIN_WINDOW_COVERAGE:
+        raise InsufficientHistory(ticker, f"only {years:.2f}y of the {lookback_years}y lookback")
 
     cagr = round((end_price / start_price) ** (1 / years) - 1, CAGR_PRECISION)
     return Candidate(
@@ -319,17 +328,16 @@ def download_prices(tickers: list[str], years: int) -> PriceHistories:
             column = closes[ticker].dropna()
             prices[str(ticker)] = [(stamp.date(), float(close)) for stamp, close in column.items()]
 
-    missing = [ticker for ticker in tickers if not prices.get(ticker)]
-    if missing:
-        print(
-            f"note: no price history for {len(missing)} of {len(tickers)} tickers "
-            f"({', '.join(missing[:10])}{', ...' if len(missing) > 10 else ''})",
-            file=sys.stderr,
-        )
+    # A ticker yfinance returned nothing for still belongs to the universe. Give it an
+    # empty history so it flows through the normal exclusion path and lands in the
+    # document's `excluded` list -- otherwise it disappears silently and the universe
+    # count quietly shrinks to whatever Yahoo felt like sending.
+    for ticker in tickers:
+        prices.setdefault(ticker, [])
     return prices
 
 
-def screen(prices: PriceHistories, scan_worst: int, deep_dive: int) -> dict:
+def screen(prices: PriceHistories, scan_worst: int, deep_dive: int, years: int) -> dict:
     """Rank tickers worst-first, take the scan set, and pick the panel's deep-dive set."""
     if not prices:
         raise ScreenError("no tickers to screen")
@@ -338,7 +346,7 @@ def screen(prices: PriceHistories, scan_worst: int, deep_dive: int) -> dict:
     excluded: list[dict] = []
     for ticker, history in prices.items():
         try:
-            candidates.append(compute_candidate(ticker, history))
+            candidates.append(compute_candidate(ticker, history, years))
         except InsufficientHistory as exc:
             excluded.append({"ticker": exc.ticker, "reason": exc.reason})
 
@@ -437,7 +445,7 @@ def main(argv: list[str] | None = None) -> int:
             "price_source": source,
             "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
             "hard_hit_threshold": HARD_HIT_CAGR,
-            **screen(prices, args.scan_worst, args.deep_dive),
+            **screen(prices, args.scan_worst, args.deep_dive, args.years),
         }
     except ScreenError as exc:
         print(f"error: {exc}", file=sys.stderr)

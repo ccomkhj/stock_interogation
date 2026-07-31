@@ -67,13 +67,14 @@ def test_cagr_math_and_the_inclusive_hard_hit_boundary(tmp_path):
 
 
 def test_cagr_is_annualised_from_the_actual_span_not_the_lookback_flag(tmp_path):
-    # 2023-01-01 -> 2025-01-01 is 731 days = 2.0014y. Halving over ~2 years is
-    # ~-29.3%/yr, not the -50% a single-period calculation would report.
+    # 2023-01-01 -> 2025-01-01 is 731 days = 2.0014y, a hair over the 2 years asked
+    # for. Halving over that span is ~-29.3%/yr, not the -50% a single-period
+    # calculation would report, and the divisor is the real 2.0014 not a flat 2.
     doc = screen_fixture(
         tmp_path,
         {"HALF": series(("2023-01-01", 80.0), ("2025-01-01", 40.0))},
         "--years",
-        5,
+        2,
     )
 
     (candidate,) = doc["candidates"]
@@ -88,6 +89,11 @@ def test_cagr_is_annualised_from_the_actual_span_not_the_lookback_flag(tmp_path)
 def four_years_to(final_close):
     """A four-year history, 100.0 -> final_close. Exactly 1461 days, so the span is 4.0y."""
     return series(("2021-01-01", 100.0), ("2025-01-01", final_close))
+
+
+def five_years_to(final_close):
+    """A five-year history, for tests that invoke the default 5-year lookback."""
+    return series(("2020-01-01", 100.0), ("2025-01-01", final_close))
 
 
 def test_candidates_are_ranked_worst_cagr_first(tmp_path):
@@ -186,7 +192,7 @@ def test_run_parameters_are_echoed_for_the_report_header_and_verdict_history(tmp
 
 
 def test_defaults_need_no_flags(tmp_path):
-    doc = screen_fixture(tmp_path, {"AAA": four_years_to(40.0)})
+    doc = screen_fixture(tmp_path, {"AAA": five_years_to(40.0)})
 
     assert doc["parameters"] == {
         "index": "sp500",
@@ -197,7 +203,7 @@ def test_defaults_need_no_flags(tmp_path):
 
 
 def test_output_flag_writes_the_document_to_a_file(tmp_path):
-    fixture = write_fixture(tmp_path, {"AAA": four_years_to(40.0)})
+    fixture = write_fixture(tmp_path, {"AAA": five_years_to(40.0)})
     destination = tmp_path / "candidates.json"
 
     result = run_screen("--price-fixture", fixture, "--output", destination)
@@ -344,18 +350,56 @@ def test_a_single_priced_ticker_survives_a_garbage_universe(tmp_path):
     }
 
 
-def test_a_partial_history_that_is_too_short_to_annualise_is_excluded(tmp_path):
+def test_a_history_too_short_for_the_lookback_is_excluded(tmp_path):
     result = run_screen(
         "--price-fixture",
         write_fixture(tmp_path, {"IPO": series(("2024-12-01", 100.0), ("2025-01-01", 10.0))}),
     )
 
     # -90% in a month annualises to nonsense; refusing to guess beats a fake -100%/yr.
-    assert_failed_loudly(result, "no usable price history", "0.08y of price history")
+    assert_failed_loudly(result, "no usable price history", "0.08y of the 5y lookback")
+
+
+def test_a_short_history_cannot_outrank_a_genuine_multi_year_wreck(tmp_path):
+    # The whole point of the coverage rule. NEWLISTING fell 15% in six months, which
+    # annualises to about -28%/yr -- worse-looking than WRECK's real four-year -21%/yr.
+    # Ranking them together would put a stock the market never punished for years at
+    # the top of the deep-dive set (SPEC.md: the scan set is one lookback window).
+    doc = screen_fixture(
+        tmp_path,
+        {
+            "WRECK": four_years_to(39.0),
+            "NEWLISTING": series(("2024-07-01", 100.0), ("2025-01-01", 85.0)),
+        },
+        "--years",
+        4,
+    )
+
+    assert [c["ticker"] for c in doc["candidates"]] == ["WRECK"]
+    assert doc["deep_dive_set"] == ["WRECK"]
+    assert doc["excluded"] == [{"ticker": "NEWLISTING", "reason": "only 0.50y of the 4y lookback"}]
+
+
+def test_a_ticker_the_price_source_returned_nothing_for_is_named_not_dropped(tmp_path):
+    # Silence from the price source must be visible in the document, not just absent:
+    # a universe that quietly shrinks to whatever Yahoo felt like sending is the
+    # silently-wrong-numbers failure this tool exists to avoid.
+    doc = screen_fixture(
+        tmp_path,
+        {"GOOD": four_years_to(40.0), "SILENT": []},
+        "--years",
+        4,
+    )
+
+    assert doc["summary"]["universe_size"] == 2
+    assert doc["summary"]["priced"] == 1
+    assert doc["excluded"] == [
+        {"ticker": "SILENT", "reason": "no usable closes from the price source"}
+    ]
 
 
 def test_nonsense_flag_values_fail_loudly(tmp_path):
-    fixture = write_fixture(tmp_path, {"AAA": four_years_to(40.0)})
+    fixture = write_fixture(tmp_path, {"AAA": five_years_to(40.0)})
 
     assert_failed_loudly(run_screen("--price-fixture", fixture, "--years", 0), "--years")
     assert_failed_loudly(run_screen("--price-fixture", fixture, "--scan-worst", 0), "--scan-worst")
@@ -375,14 +419,14 @@ def test_an_unknown_index_fails_loudly_and_lists_the_known_ones(tmp_path):
 def test_index_aliases_normalise_to_one_canonical_key(tmp_path, given, canonical):
     # The skill translates loose natural language; verdicts.json must still see one
     # spelling per index so runs stay diffable.
-    doc = screen_fixture(tmp_path, {"AAA": four_years_to(40.0)}, "--index", given)
+    doc = screen_fixture(tmp_path, {"AAA": five_years_to(40.0)}, "--index", given)
 
     assert doc["parameters"]["index"] == canonical
     assert doc["index_label"]
 
 
 def test_the_document_records_where_the_prices_came_from(tmp_path):
-    doc = screen_fixture(tmp_path, {"AAA": four_years_to(40.0)})
+    doc = screen_fixture(tmp_path, {"AAA": five_years_to(40.0)})
 
     assert doc["price_source"] == "fixture:prices.json"
 
