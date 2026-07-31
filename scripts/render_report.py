@@ -9,7 +9,9 @@ Consumes two documents whose shapes are pinned in docs/verdict-schema.md:
 
   --candidates  the screen's candidates document (run parameters plus every scanned
                 ticker with its CAGR and hard_hit flag)
-  --verdicts    the panel's per-stock records for the deep-dive set
+  --verdicts    the panel's per-stock records for the deep-dive set; repeatable, and
+                each file may hold one record, an array of them, or {"stocks": [...]},
+                so a hunt can write one file per stock as its judge returns
 
 and writes reports/YYYY-MM-DD-hunt.html plus an appended entry in verdicts.json. All
 report structure lives in templates/report.html; this script only decides what goes
@@ -163,14 +165,46 @@ def read_candidates(document: Any) -> dict[str, Any]:
     return {"parameters": parameters, "candidates": candidates, "hard_hit_threshold": threshold}
 
 
-def read_stocks(document: Any) -> list[dict[str, Any]]:
-    """The deep-dive records, from either a bare array or a {'stocks': [...]} object."""
-    stocks = document.get("stocks") if isinstance(document, dict) else document
+def read_verdict_files(paths: list[Path]) -> list[dict[str, Any]]:
+    """Every deep-dive record across the verdicts files, each ticker at most once.
+
+    A hunt writes one file per stock as that stock's judge returns, so the same ticker
+    twice means two panels were merged into one report -- a pipeline bug that would
+    otherwise render as a stock appearing in the report with two different verdicts.
+    """
+    by_ticker: dict[str, dict[str, Any]] = {}
+    for path in paths:
+        for stock in read_verdicts(path):
+            ticker = stock["ticker"]
+            if ticker in by_ticker:
+                raise RenderError(
+                    f"{ticker} appears in more than one verdicts record (last seen in "
+                    f"{path.name}) -- each deep-dived stock belongs to exactly one panel"
+                )
+            by_ticker[ticker] = stock
+    return list(by_ticker.values())
+
+
+def read_verdicts(path: Path) -> list[dict[str, Any]]:
+    """One verdicts file's per-stock records.
+
+    Three shapes, because a hunt writes one file per stock while a hand-assembled run
+    (and every fixture) holds them together: a lone record, a bare array of them, or an
+    object with a 'stocks' array.
+    """
+    document = load_json(path, "verdicts")
+    if isinstance(document, dict):
+        stocks = document["stocks"] if "stocks" in document else [document]
+    else:
+        stocks = document
     if not isinstance(stocks, list):
-        raise RenderError("the verdicts document must be an array of per-stock records, or an object with a 'stocks' array")
+        raise RenderError(
+            f"{path.name} must be one per-stock record, an array of them, "
+            "or an object with a 'stocks' array"
+        )
 
     for position, stock in enumerate(stocks):
-        validate_stock(stock, f"verdicts stock[{position}]")
+        validate_stock(stock, f"{path.name} stock[{position}]")
     return stocks
 
 
@@ -419,15 +453,19 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
         description="Render a templeton hunt to a dated HTML report and append it to verdicts.json.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
-            "example:\n"
+            "examples:\n"
             "  uv run scripts/render_report.py --candidates run/candidates.json \\\n"
-            "      --verdicts run/verdicts.json"
+            "      --verdicts run/verdicts.json\n"
+            "  uv run scripts/render_report.py --candidates run/candidates.json \\\n"
+            "      --verdicts run/WOLF.json --verdicts run/ENPH.json"
         ),
     )
     parser.add_argument("--candidates", required=True, type=Path,
                         help="the screen's candidates document (parameters plus scanned tickers)")
-    parser.add_argument("--verdicts", required=True, type=Path,
-                        help="the panel's per-stock records for the deep-dive set")
+    parser.add_argument("--verdicts", required=True, type=Path, action="append",
+                        metavar="PATH",
+                        help="per-stock records for the deep-dive set: one record, an array "
+                             "of them, or {'stocks': [...]}. Repeat for one file per stock")
     parser.add_argument("--run-date", default=None,
                         help="the run's date as YYYY-MM-DD; defaults to today")
     parser.add_argument("--reports-dir", default=Path("reports"), type=Path,
@@ -453,7 +491,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         run_date = resolve_run_date(arguments.run_date)
         screen = read_candidates(load_json(arguments.candidates, "candidates"))
-        stocks = read_stocks(load_json(arguments.verdicts, "verdicts"))
+        stocks = read_verdict_files(arguments.verdicts)
         template = Template.load(TEMPLATE)
 
         document = render(template, run_date, screen, stocks)

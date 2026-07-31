@@ -122,6 +122,14 @@ takes and what `verdicts.json` stores.
 `panel` holds four persona verdicts (abbreviated above) in that order. `judge` holds one
 judge verdict.
 
+A hunt writes one such record per stock, as a file of its own, the moment that stock's judge
+returns — so the panel's output reaches the renderer verbatim without the orchestrator
+holding ten stocks' prose to assemble at the end, and a run that dies mid-panel leaves the
+stocks it finished on disk. The renderer therefore takes `--verdicts` once per file and
+accepts any of three shapes in each: a lone record, a bare array of records, or an object
+with a `stocks` array. One ticker may appear in only one record per run; the same ticker
+twice means two panels were merged, and the renderer refuses it.
+
 **`cagr` is a decimal fraction per year, not a percentage.** `-0.20` is the -20%/yr hard-hit
 threshold. Formatting to `-20.0%` is the renderer's job and happens nowhere else. Every
 stage that touches this number uses the fraction.

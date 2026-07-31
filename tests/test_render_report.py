@@ -186,6 +186,75 @@ def test_zero_hard_hits_says_so_instead_of_showing_an_empty_verdict_table(tmp_pa
     assert "forensic-accountant" not in html
 
 
+# --- per-stock verdict files (the shape a hunt writes) ----------------------
+
+
+def per_stock_files(directory: Path) -> list[Path]:
+    """The mixed fixture split into one file per stock, as the hunt writes them."""
+    directory.mkdir(parents=True, exist_ok=True)
+    paths = []
+    for stock in json.loads(MIXED_VERDICTS.read_text())["stocks"]:
+        path = directory / f"{stock['ticker']}.json"
+        path.write_text(json.dumps(stock, indent=2))
+        paths.append(path)
+    return paths
+
+
+def test_a_lone_per_stock_record_needs_no_stocks_wrapper(tmp_path):
+    first, _ = per_stock_files(tmp_path / "run")
+
+    result = render(tmp_path, verdicts=first)
+
+    assert json.loads(result.stdout)["stocks"] == 1
+    assert "WRK" in section(report_of(result), "summary")
+
+
+def test_repeated_verdicts_flags_merge_into_one_run(tmp_path):
+    first, second = per_stock_files(tmp_path / "run")
+
+    result = render(tmp_path, "--verdicts", str(second), verdicts=first)
+
+    assert json.loads(result.stdout)["stocks"] == 2
+    summary = section(report_of(result), "summary")
+    assert "WRK" in summary and "BAD" in summary
+    history = json.loads((tmp_path / "verdicts.json").read_text())
+    assert [stock["ticker"] for stock in history["runs"][0]["stocks"]] == ["BAD", "WRK"]
+
+
+def test_splitting_the_verdicts_across_files_renders_the_same_report(tmp_path):
+    whole, split = tmp_path / "whole", tmp_path / "split"
+    first, second = per_stock_files(split / "run")
+
+    combined = report_of(render(whole))
+    merged = report_of(render(split, "--verdicts", str(first), verdicts=second))
+
+    assert merged == combined
+
+
+def test_the_same_ticker_in_two_verdicts_files_is_refused(tmp_path):
+    first, _ = per_stock_files(tmp_path / "run")
+    again = first.parent / "WRK-second-panel.json"
+    again.write_text(first.read_text())
+
+    result = render(tmp_path, "--verdicts", str(again), verdicts=first, check=False)
+
+    assert result.returncode != 0
+    assert "WRK" in result.stderr
+    assert not (tmp_path / "reports").exists()
+    assert not (tmp_path / "verdicts.json").exists()
+
+
+def test_a_broken_per_stock_file_is_named_in_the_error(tmp_path):
+    broken = tmp_path / "run" / "WOLF.json"
+    broken.parent.mkdir()
+    broken.write_text('{"ticker": "WOLF", "cagr": -0.4}')
+
+    result = render(tmp_path, verdicts=broken, check=False)
+
+    assert result.returncode != 0
+    assert "WOLF.json" in result.stderr and "panel" in result.stderr
+
+
 # --- verdicts.json ----------------------------------------------------------
 
 
