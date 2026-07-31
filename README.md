@@ -73,12 +73,32 @@ environment to manage and no API keys to configure.
 
 ## Status
 
-Scaffold only (ticket 01). Both commands currently respond with a not-yet-implemented notice
-rather than improvising numbers. Remaining work: the screen script (02), report renderer
-(03), persona agents (04), and the hunt pipeline (05) — 02, 03 and 04 are independent and can
-be built in parallel. See `SPEC.md` for the full design and
-[`docs/verdict-schema.md`](docs/verdict-schema.md) for the pinned shapes that cross stage
+Every stage is built (01–04); only the pipeline that wires them together is left.
+`/templeton:screen` works end to end — `scripts/screen.py` ranks a live index through
+yfinance and the skill renders the table. The renderer turns verdicts into the dated HTML
+report and appends to `verdicts.json`. The five agents — `forensic-accountant`,
+`moat-analyst`, `short-seller`, `contrarian` and `judge` — are defined and individually
+invocable, each returning the pinned structured verdict rather than an essay.
+
+`/templeton:hunt` is the one thing still missing (ticket 05): it responds with a
+not-yet-implemented notice rather than improvising a run. See `SPEC.md` for the full design
+and [`docs/verdict-schema.md`](docs/verdict-schema.md) for the pinned shapes that cross stage
 boundaries (persona verdicts, judge verdicts, `verdicts.json`).
+
+## Development
+
+Tests drive the CLI seams as subprocesses against offline fixtures — no network, no Yahoo:
+
+```
+uv run --with pytest pytest tests/
+```
+
+The screen can be run directly, live or against a price fixture:
+
+```
+uv run --script scripts/screen.py --index nasdaq100 --years 3 --scan-worst 25
+uv run --script scripts/screen.py --price-fixture path/to/prices.json
+```
 
 ## Not investment advice
 
