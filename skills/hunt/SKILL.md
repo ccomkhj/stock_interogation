@@ -153,10 +153,19 @@ the `deep_dive_candidates` you read in step 2 — not from anywhere else, and ne
 
 One check before you accept it: if the accountant returned `DIES`, the judge's `verdict`
 must be `PERMANENT` and `accountant_veto_applied` must be `true`. If it isn't, the veto did
-not fire — re-invoke the judge once on the same panel file. If it still comes back wrong,
-keep the stock but say so plainly in your closing summary; do not edit the judge's verdict
-into compliance, because a hand-corrected verdict is indistinguishable in `verdicts.json`
-from one the judge actually reached.
+not fire — re-invoke the judge once on the same panel file.
+
+**If it still comes back wrong, drop that stock**: leave its `<TICKER>-panel.json` and the
+judge's output in the run directory for inspection, do not write a `<TICKER>.json` for it,
+and name the stock and what the judge did in your closing summary. It will appear in the
+report among the hard hits no panel reached, which does not say why — your summary is the
+only place that does, so be specific there.
+
+Do not edit the judge's verdict into compliance. A hand-corrected verdict is
+indistinguishable in `verdicts.json` from one the judge actually reached, and that history
+is the thing the whole tool exists to keep honest. The renderer refuses such a record for
+the same reason, so a stock kept this way would fail the run at its last step, after every
+agent has already been paid for.
 
 ## 6. Render the report and append the history
 
@@ -184,6 +193,13 @@ nothing. That is a real contract violation in the record you assembled — fix t
 `<TICKER>.json` (usually a persona verdict that came back short) and render again. Do not
 hand-write the HTML, do not disable the history, and do not delete the stock to make the
 error go away without saying that you did.
+
+What it refuses, so you can recognise the message: a panel that is not exactly the four
+personas with one seat each; evidence whose `source_url` is not a retrieved http(s)
+address; a stock whose `cagr` or `hard_hit` disagrees with that ticker's row in the
+candidates document, or that is missing from it entirely; and a `DIES` accountant whose
+judge did not return `PERMANENT` with `accountant_veto_applied: true`. Every one of these
+means the record misdescribes what the panel actually produced.
 
 ## 7. Tell the user what happened
 

@@ -33,6 +33,7 @@ import re
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 TEMPLATE = Path(__file__).resolve().parent.parent / "templates" / "report.html"
 # Only for labelling the tables when the screen didn't say; the screen owns the real bar.
@@ -222,10 +223,26 @@ def validate_stock(stock: Any, where: str) -> None:
     missing = [persona for persona in PERSONA_STANCES if persona not in seen]
     if missing:
         raise RenderError(f"{ticker}: panel is missing {', '.join(missing)}")
+    # Four seats, each filled once. A duplicated seat is two reads of one persona weighed
+    # as though they were two personas; an extra seat is a voice the schema does not know.
+    repeated = sorted({name for name in seen if seen.count(name) > 1})
+    if repeated:
+        raise RenderError(f"{ticker}: panel has {', '.join(repeated)} more than once -- one seat per persona")
+    intruders = sorted({str(name) for name in seen if name not in PERSONA_STANCES})
+    if intruders:
+        raise RenderError(
+            f"{ticker}: panel has an extra seat for {', '.join(intruders)} -- "
+            f"the panel is {', '.join(PERSONA_STANCES)} and nobody else"
+        )
+    if len(panel) != len(PERSONA_STANCES):
+        raise RenderError(
+            f"{ticker}: panel has {len(panel)} seats -- expected exactly "
+            f"{len(PERSONA_STANCES)} ({', '.join(PERSONA_STANCES)})"
+        )
 
     for entry in panel:
         validate_persona(entry, ticker)
-    validate_judge(stock["judge"], ticker)
+    validate_judge(stock["judge"], ticker, panel)
 
 
 def validate_persona(persona: Any, ticker: str) -> None:
@@ -244,15 +261,52 @@ def validate_persona(persona: Any, ticker: str) -> None:
         raise RenderError(f"{ticker}: {name} returned no evidence -- a claim with no source is not evidence")
     for item in evidence:
         require_fields(item, ("claim", "source_url", "source_title", "as_of"), f"{ticker}: {name} evidence")
+        require_source_url(item["source_url"], f"{ticker}: {name} evidence")
 
 
-def validate_judge(judge: Any, ticker: str) -> None:
+def require_source_url(url: Any, where: str) -> None:
+    """A real retrieved web address, per the schema -- not merely a present field.
+
+    The report puts this straight into an href, so the scheme is checked as well as the
+    shape: a reader clicking a citation should reach the source, and nothing an agent
+    returns should become a javascript: link in a local HTML file.
+    """
+    if not isinstance(url, str) or not url.strip():
+        raise RenderError(f"{where} has an empty source_url -- a claim with no source is not evidence")
+    parsed = urlparse(url.strip())
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise RenderError(
+            f"{where} has source_url {url!r} -- expected a retrieved http(s) address"
+        )
+
+
+def validate_judge(judge: Any, ticker: str, panel: list[dict[str, Any]]) -> None:
     require_fields(judge, ("verdict", "confidence", "thesis", "rationale", "dissent", "accountant_veto_applied"), f"{ticker}: judge verdict")
     if judge["verdict"] not in VERDICTS:
         raise RenderError(f"{ticker}: judge returned verdict {judge['verdict']!r} -- expected one of {', '.join(VERDICTS)}")
     require_confidence(judge["confidence"], f"{ticker}: judge")
     if not isinstance(judge["accountant_veto_applied"], bool):
         raise RenderError(f"{ticker}: judge's accountant_veto_applied must be true or false")
+
+    # The veto is the one place the schema fixes the judge's answer in advance: DIES at any
+    # confidence forces PERMANENT with the flag set. A record that says otherwise is not an
+    # unusual verdict to archive -- it is contract-invalid, and it would enter verdicts.json
+    # looking exactly like a verdict the judge actually reached. The hunt drops such a stock
+    # after one re-invocation rather than sending it here.
+    dies = any(
+        entry["persona"] == "forensic-accountant" and entry["stance"] == "DIES"
+        for entry in panel
+    )
+    if dies and judge["verdict"] != "PERMANENT":
+        raise RenderError(
+            f"{ticker}: the accountant returned DIES but the judge returned "
+            f"{judge['verdict']} -- the veto forces PERMANENT"
+        )
+    if dies and not judge["accountant_veto_applied"]:
+        raise RenderError(
+            f"{ticker}: the accountant returned DIES but accountant_veto_applied is false "
+            "-- the veto fired and the report has to be able to say so"
+        )
 
 
 def require_fields(record: Any, fields: tuple[str, ...], where: str) -> None:
@@ -271,6 +325,36 @@ def require_number(value: Any, where: str) -> None:
 def require_confidence(value: Any, where: str) -> None:
     if value not in CONFIDENCES:
         raise RenderError(f"{where} returned confidence {value!r} -- expected one of {', '.join(CONFIDENCES)}")
+
+
+def require_provenance(stocks: list[dict[str, Any]], candidates: list[dict[str, Any]]) -> None:
+    """Every deep-dived stock is a row the screen actually produced, unaltered.
+
+    The screen owns these two numbers and the pipeline is told to copy them through, so a
+    disagreement means a stock was hand-entered, rounded on the way past, or paired with
+    the wrong run's screen output -- and the report would then print one CAGR in the
+    summary and another in the near-miss table for the same ticker.
+    """
+    rows = {candidate["ticker"]: candidate for candidate in candidates}
+    for stock in stocks:
+        ticker = stock["ticker"]
+        row = rows.get(ticker)
+        if row is None:
+            raise RenderError(
+                f"{ticker} has a panel but is not in the candidates document -- "
+                "the report's tables and its verdicts would describe different runs"
+            )
+        if stock["cagr"] != row["cagr"]:
+            raise RenderError(
+                f"{ticker}: cagr is {stock['cagr']} in its record but {row['cagr']} in the "
+                "candidates document -- the screen owns this number"
+            )
+        if stock["hard_hit"] != row["hard_hit"]:
+            raise RenderError(
+                f"{ticker}: hard_hit is {str(stock['hard_hit']).lower()} in its record but "
+                f"{str(row['hard_hit']).lower()} in the candidates document -- "
+                "the screen owns this flag"
+            )
 
 
 # --- rendering --------------------------------------------------------------
@@ -492,6 +576,7 @@ def main(argv: list[str] | None = None) -> int:
         run_date = resolve_run_date(arguments.run_date)
         screen = read_candidates(load_json(arguments.candidates, "candidates"))
         stocks = read_verdict_files(arguments.verdicts)
+        require_provenance(stocks, screen["candidates"])
         template = Template.load(TEMPLATE)
 
         document = render(template, run_date, screen, stocks)

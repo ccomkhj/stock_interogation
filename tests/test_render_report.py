@@ -401,6 +401,127 @@ def test_evidence_without_a_source_url_is_rejected(tmp_path):
     assert "source_url" in result.stderr
 
 
+def test_a_duplicated_panel_seat_is_rejected(tmp_path):
+    verdicts = json.loads(MIXED_VERDICTS.read_text())
+    panel = verdicts["stocks"][0]["panel"]
+    panel.append(json.loads(json.dumps(panel[3])))
+    broken = tmp_path / "broken-verdicts.json"
+    broken.write_text(json.dumps(verdicts))
+
+    result = render(tmp_path, verdicts=broken, check=False)
+
+    assert result.returncode != 0
+    assert "WRK" in result.stderr and "contrarian" in result.stderr
+    assert not (tmp_path / "reports").exists()
+
+
+def test_a_fifth_persona_in_the_panel_is_rejected(tmp_path):
+    verdicts = json.loads(MIXED_VERDICTS.read_text())
+    panel = verdicts["stocks"][0]["panel"]
+    intruder = json.loads(json.dumps(panel[3]))
+    intruder["persona"] = "macro-strategist"
+    panel.append(intruder)
+    broken = tmp_path / "broken-verdicts.json"
+    broken.write_text(json.dumps(verdicts))
+
+    result = render(tmp_path, verdicts=broken, check=False)
+
+    assert result.returncode != 0
+    assert "macro-strategist" in result.stderr
+
+
+@pytest.mark.parametrize("url", ["", "   ", "javascript:alert(1)", "sec.gov/filing", "ftp://sec.gov/f"])
+def test_evidence_needs_a_retrieved_http_url_not_just_the_field(tmp_path, url):
+    verdicts = json.loads(MIXED_VERDICTS.read_text())
+    verdicts["stocks"][0]["panel"][1]["evidence"][0]["source_url"] = url
+    broken = tmp_path / "broken-verdicts.json"
+    broken.write_text(json.dumps(verdicts))
+
+    result = render(tmp_path, verdicts=broken, check=False)
+
+    assert result.returncode != 0
+    assert "source_url" in result.stderr
+    assert not (tmp_path / "reports").exists()
+
+
+# --- provenance: the screen owns cagr and hard_hit --------------------------
+
+
+def test_a_stock_absent_from_the_candidates_document_is_rejected(tmp_path):
+    verdicts = json.loads(MIXED_VERDICTS.read_text())
+    verdicts["stocks"][0]["ticker"] = "GHOST"
+    broken = tmp_path / "broken-verdicts.json"
+    broken.write_text(json.dumps(verdicts))
+
+    result = render(tmp_path, verdicts=broken, check=False)
+
+    assert result.returncode != 0
+    assert "GHOST" in result.stderr
+
+
+def test_a_cagr_that_disagrees_with_the_screen_is_rejected(tmp_path):
+    verdicts = json.loads(MIXED_VERDICTS.read_text())
+    verdicts["stocks"][0]["cagr"] = -0.31  # rounded on the way past
+    broken = tmp_path / "broken-verdicts.json"
+    broken.write_text(json.dumps(verdicts))
+
+    result = render(tmp_path, verdicts=broken, check=False)
+
+    assert result.returncode != 0
+    assert "WRK" in result.stderr and "-0.3124" in result.stderr
+
+
+def test_a_hard_hit_flag_that_disagrees_with_the_screen_is_rejected(tmp_path):
+    verdicts = json.loads(MIXED_VERDICTS.read_text())
+    verdicts["stocks"][0]["hard_hit"] = False
+    broken = tmp_path / "broken-verdicts.json"
+    broken.write_text(json.dumps(verdicts))
+
+    result = render(tmp_path, verdicts=broken, check=False)
+
+    assert result.returncode != 0
+    assert "hard_hit" in result.stderr
+
+
+# --- the accountant veto is not optional ------------------------------------
+
+
+def test_a_dies_accountant_with_a_non_permanent_verdict_is_rejected(tmp_path):
+    verdicts = json.loads(MIXED_VERDICTS.read_text())
+    verdicts["stocks"][1]["judge"]["verdict"] = "TEMPORARY"  # BAD's accountant returned DIES
+    broken = tmp_path / "broken-verdicts.json"
+    broken.write_text(json.dumps(verdicts))
+
+    result = render(tmp_path, verdicts=broken, check=False)
+
+    assert result.returncode != 0
+    assert "BAD" in result.stderr and "DIES" in result.stderr
+    assert not (tmp_path / "verdicts.json").exists()
+
+
+def test_a_dies_accountant_with_the_veto_flag_unset_is_rejected(tmp_path):
+    verdicts = json.loads(MIXED_VERDICTS.read_text())
+    verdicts["stocks"][1]["judge"]["accountant_veto_applied"] = False
+    broken = tmp_path / "broken-verdicts.json"
+    broken.write_text(json.dumps(verdicts))
+
+    result = render(tmp_path, verdicts=broken, check=False)
+
+    assert result.returncode != 0
+    assert "accountant_veto_applied" in result.stderr
+
+
+def test_a_surviving_accountant_leaves_the_judge_free(tmp_path):
+    verdicts = json.loads(MIXED_VERDICTS.read_text())
+    verdicts["stocks"][0]["judge"]["verdict"] = "UNCLEAR"  # WRK's accountant returned SURVIVES
+    allowed = tmp_path / "allowed-verdicts.json"
+    allowed.write_text(json.dumps(verdicts))
+
+    summary = section(report_of(render(tmp_path, verdicts=allowed)), "summary")
+
+    assert "UNCLEAR" in summary
+
+
 def test_candidates_document_without_candidates_is_rejected(tmp_path):
     candidates = tmp_path / "broken-candidates.json"
     candidates.write_text('{"parameters": {"index": "sp500"}}')
