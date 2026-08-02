@@ -35,6 +35,42 @@ confidence, thesis, prose case, evidence with real source URLs. Only the judge m
 `UNCLEAR`. The accountant's `DIES` is a veto forcing `PERMANENT`: a business that runs out of
 money before the cycle turns never delivers the recovery to today's shareholders.
 
+## The bar on TEMPORARY
+
+The three verdicts are not symmetric. A stock down 20%/yr for five years was sold by people who
+read the filings, so the null hypothesis is that they were right: **`TEMPORARY` is the claim
+that has to be proven**, `PERMANENT` the claim that has to be shown, and `UNCLEAR` the honest
+place a thin record lands. Absence of evidence of impairment is not evidence of cyclicality — a
+panel that went looking for the break and did not find it has produced an `UNCLEAR`, not a buy
+case. Expect most runs to return none, which is the point: the tool is for the rare one, not a
+watchlist of plausible turnarounds.
+
+Five gates, all of which must hold before the judge may say `TEMPORARY`:
+
+| Gate | Holds when |
+| --- | --- |
+| `accountant_survives` | the accountant returned `SURVIVES` |
+| `moat_intact` | the moat analyst — the seat that argues no brief — returned `TEMPORARY` |
+| `catalyst_named` | the evidence names a recovery mechanism and roughly when |
+| `bear_case_answered` | the short-seller's strongest claim is met by evidence, not outweighed |
+| `margin_of_safety` | the evidence puts a figure on normalised value and today's price is a discount to it |
+
+They are necessary, not sufficient; the judge may still decline. The report shows all five for
+every stock, so a `PERMANENT` or `UNCLEAR` says which test it failed. `confidence` is assigned
+by a countable rubric — evidence entries, how many are primary sources, how stale — rather than
+by feel, and the renderer refuses records that overstate their own support: a `TEMPORARY` above
+the lower of the moat analyst's and the contrarian's confidence, a `high`-confidence persona on
+one or two citations, a gate asserted against the panel that owns it.
+
+**`TEMPORARY` is not a buy signal.** The first four gates are all statements about the
+business, and a reader acts on the shares — so the fifth exists because a company can be
+solvent, structurally intact and visibly recovering with every bit of that already in the
+price. The contrarian owns the valuation figure, the short-seller is asked whether the price
+already discounts its own bear case, and a sound business at a full price lands as `UNCLEAR`
+— the specific kind worth re-running after a further fall. Even a passing verdict says only
+that the panel found a recoverable decline at a discount on the day of the run; it carries no
+view on sizing, on what else you own, or on what the shares do next.
+
 ## Install
 
 ```
@@ -65,7 +101,7 @@ Design in `SPEC.md`; the shapes that cross stage boundaries in
 Tests drive the CLI seams as subprocesses against offline fixtures — no network:
 
 ```
-uv run --with pytest pytest tests/                                   # 81 tests
+uv run --with pytest pytest tests/                                   # 110 tests
 uv run --script scripts/screen.py --index nasdaq100 --years 3        # or --price-fixture FILE
 uv run --script scripts/render_report.py --candidates C.json --verdicts WOLF.json
 TEMPLETON_LIVE_TESTS=1 uv run --with pytest pytest tests/ -k live    # hits Wikipedia + Yahoo

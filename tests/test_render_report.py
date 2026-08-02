@@ -522,6 +522,169 @@ def test_a_surviving_accountant_leaves_the_judge_free(tmp_path):
     assert "UNCLEAR" in summary
 
 
+# --- the standard of proof on TEMPORARY -------------------------------------
+#
+# TEMPORARY is the verdict a reader acts on, so the renderer treats a claim to it the way it
+# treats the veto: a record that does not support its own verdict is refused rather than
+# archived next to the ones that earned it. WRK is the fixture's earned TEMPORARY (all four
+# gates met); BAD's veto fired, so its first gate fails.
+
+
+def broken(tmp_path: Path, mutate) -> Path:
+    """The mixed fixture with one deliberate contract violation, written to a temp file."""
+    verdicts = json.loads(MIXED_VERDICTS.read_text())
+    mutate(verdicts["stocks"][0], verdicts["stocks"][1])  # WRK, BAD
+    path = tmp_path / "broken-verdicts.json"
+    path.write_text(json.dumps(verdicts))
+    return path
+
+
+def test_the_gates_are_shown_for_every_verdict_not_just_temporary(tmp_path):
+    html = report_of(render(tmp_path))
+
+    earned = section(html, "stock-WRK")
+    assert "gate-met" in earned and "gate-failed" not in earned
+
+    vetoed = section(html, "stock-BAD")
+    assert "the accountant returned SURVIVES" in vetoed
+    assert "gate-failed" in vetoed
+
+
+def test_a_temporary_verdict_with_a_failed_gate_is_rejected(tmp_path):
+    def no_catalyst(wrk, bad):
+        wrk["judge"]["temporary_gates"]["catalyst_named"] = False
+
+    result = render(tmp_path, verdicts=broken(tmp_path, no_catalyst), check=False)
+
+    assert result.returncode != 0
+    assert "WRK" in result.stderr and "catalyst_named" in result.stderr
+    assert not (tmp_path / "verdicts.json").exists()
+
+
+def test_a_sound_business_at_a_full_price_cannot_be_temporary(tmp_path):
+    """The four business gates can all hold on a stock with nothing left for a buyer.
+
+    This is the failure the price gate exists for: solvent, intact, catalyst dated, bear case
+    answered -- and the recovery already paid for. TEMPORARY is the verdict a reader acts on,
+    so it is the one that has to survive the price test.
+    """
+    def fully_valued(wrk, bad):
+        wrk["judge"]["temporary_gates"]["margin_of_safety"] = False
+
+    result = render(tmp_path, verdicts=broken(tmp_path, fully_valued), check=False)
+
+    assert result.returncode != 0
+    assert "WRK" in result.stderr and "margin_of_safety" in result.stderr
+    assert "discount to normalised value" in result.stderr
+
+
+def test_a_moat_analyst_on_permanent_blocks_a_temporary_verdict(tmp_path):
+    def broken_moat(wrk, bad):
+        moat = next(entry for entry in wrk["panel"] if entry["persona"] == "moat-analyst")
+        moat["stance"] = "PERMANENT"
+        wrk["judge"]["temporary_gates"]["moat_intact"] = False
+
+    result = render(tmp_path, verdicts=broken(tmp_path, broken_moat), check=False)
+
+    assert result.returncode != 0
+    assert "WRK" in result.stderr and "moat_intact" in result.stderr
+
+
+def test_a_gate_the_panel_contradicts_is_rejected(tmp_path):
+    """The judge reports the two derived gates; it does not get to decide them."""
+    def overruled(wrk, bad):
+        moat = next(entry for entry in wrk["panel"] if entry["persona"] == "moat-analyst")
+        moat["stance"] = "PERMANENT"  # gates still claim moat_intact
+
+    result = render(tmp_path, verdicts=broken(tmp_path, overruled), check=False)
+
+    assert result.returncode != 0
+    assert "moat_intact" in result.stderr and "the panel says" in result.stderr
+
+
+def test_a_judge_verdict_without_the_gates_is_rejected(tmp_path):
+    def no_gates(wrk, bad):
+        del wrk["judge"]["temporary_gates"]
+
+    result = render(tmp_path, verdicts=broken(tmp_path, no_gates), check=False)
+
+    assert result.returncode != 0
+    assert "temporary_gates" in result.stderr
+
+
+@pytest.mark.parametrize("mutation, expected", [
+    (lambda gates: gates.pop("bear_case_answered"), "bear_case_answered"),
+    (lambda gates: gates.update(vibes_check=True), "vibes_check"),
+    (lambda gates: gates.update(catalyst_named="yes"), "catalyst_named"),
+])
+def test_a_malformed_gate_set_is_rejected(tmp_path, mutation, expected):
+    def mutate(wrk, bad):
+        mutation(wrk["judge"]["temporary_gates"])
+
+    result = render(tmp_path, verdicts=broken(tmp_path, mutate), check=False)
+
+    assert result.returncode != 0
+    assert expected in result.stderr
+
+
+def test_all_four_gates_met_still_leaves_the_judge_free_to_decline(tmp_path):
+    """The gates are necessary, not sufficient -- a cleared bar is not a verdict."""
+    def declines(wrk, bad):
+        wrk["judge"]["verdict"] = "UNCLEAR"
+
+    path = broken(tmp_path, declines)  # not broken at all, in this one case
+    summary = section(report_of(render(tmp_path, verdicts=path)), "summary")
+
+    assert "UNCLEAR" in summary
+
+
+# --- confidence is a claim about the record ----------------------------------
+
+
+def test_a_temporary_above_its_confidence_cap_is_rejected(tmp_path):
+    """A TEMPORARY caps at the lower of the moat analyst's and the contrarian's."""
+    def overconfident(wrk, bad):
+        wrk["judge"]["confidence"] = "high"  # over two medium-confidence seats
+
+    result = render(tmp_path, verdicts=broken(tmp_path, overconfident), check=False)
+
+    assert result.returncode != 0
+    assert "WRK" in result.stderr and "caps at the lower" in result.stderr
+
+
+def test_an_unclear_at_high_confidence_is_rejected(tmp_path):
+    def certain_it_is_uncertain(wrk, bad):
+        wrk["judge"]["verdict"] = "UNCLEAR"
+        wrk["judge"]["confidence"] = "high"
+
+    result = render(tmp_path, verdicts=broken(tmp_path, certain_it_is_uncertain), check=False)
+
+    assert result.returncode != 0
+    assert "UNCLEAR" in result.stderr and "caps it at medium" in result.stderr
+
+
+def test_a_judge_at_high_confidence_over_a_low_confidence_seat_is_rejected(tmp_path):
+    def thin_panel(wrk, bad):
+        moat = next(entry for entry in bad["panel"] if entry["persona"] == "moat-analyst")
+        moat["confidence"] = "low"  # BAD's judge returned high
+
+    result = render(tmp_path, verdicts=broken(tmp_path, thin_panel), check=False)
+
+    assert result.returncode != 0
+    assert "BAD" in result.stderr and "moat-analyst" in result.stderr
+
+
+def test_a_persona_claiming_high_confidence_on_thin_evidence_is_rejected(tmp_path):
+    def inflated(wrk, bad):
+        short = next(entry for entry in wrk["panel"] if entry["persona"] == "short-seller")
+        short["confidence"] = "high"  # on its single citation
+
+    result = render(tmp_path, verdicts=broken(tmp_path, inflated), check=False)
+
+    assert result.returncode != 0
+    assert "short-seller" in result.stderr and "high confidence" in result.stderr
+
+
 def test_candidates_document_without_candidates_is_rejected(tmp_path):
     candidates = tmp_path / "broken-candidates.json"
     candidates.write_text('{"parameters": {"index": "sp500"}}')

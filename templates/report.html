@@ -90,6 +90,12 @@
     color: var(--muted);
   }
   .stance { font-weight: 700; }
+  .gates { list-style: none; padding: 0; margin: .3rem 0 1.1rem; font-size: .88rem; }
+  .gates li { padding: .18rem 0; }
+  .gate-mark { display: inline-block; width: 1.2rem; font-weight: 700; }
+  .gate-met .gate-mark { color: var(--temporary); }
+  .gate-failed { color: var(--muted); }
+  .gate-failed .gate-mark { color: var(--permanent); }
   .thesis { font-style: italic; }
   .evidence { list-style: none; padding: 0; margin: .4rem 0 0; }
   .evidence li { padding: .35rem 0; border-top: 1px dotted var(--rule); font-size: .88rem; }
@@ -127,7 +133,9 @@
   <p class="muted">
     Rendered by templeton from the run's screen output and panel verdicts. An analytical
     verdict on whether a decline looks temporary or permanent &mdash; not investment advice,
-    and no substitute for reading the filings yourself.
+    and no substitute for reading the filings yourself. A TEMPORARY verdict means the panel
+    found the decline recoverable and found a discount to normalised value in the evidence on
+    the day of the run. It is not a recommendation to buy, and it says nothing about how much.
   </p>
 </footer>
 </body>
@@ -223,6 +231,7 @@
   {{personas_html}}
 
   <h3>Judge</h3>
+  {{gates_html}}
   {{rationale_html}}
   <h4>Dissent</h4>
   {{dissent_html}}
@@ -240,6 +249,21 @@
     </ul>
   </article>
 <!-- END persona_card -->
+
+<!-- BEGIN gates_list -->
+  <p class="note">
+    Gates on a TEMPORARY verdict. A multi-year decline is presumed to be the market pricing
+    real information, so all five have to hold before the judge may call one temporary
+    &mdash; and where a verdict is not TEMPORARY, these say which test the stock failed.
+  </p>
+  <ul class="gates">
+{{items_html}}
+  </ul>
+<!-- END gates_list -->
+
+<!-- BEGIN gate_item -->
+    <li class="gate gate-{{state}}"><span class="gate-mark">{{mark}}</span>{{label}}</li>
+<!-- END gate_item -->
 
 <!-- BEGIN evidence_item -->
       <li>{{claim}}<br><span class="muted"><a href="{{source_url}}">{{source_title}}</a> &middot; as of {{as_of}}</span></li>

@@ -151,9 +151,22 @@ the `deep_dive_candidates` you read in step 2 — not from anywhere else, and ne
 }
 ```
 
-One check before you accept it: if the accountant returned `DIES`, the judge's `verdict`
-must be `PERMANENT` and `accountant_veto_applied` must be `true`. If it isn't, the veto did
-not fire — re-invoke the judge once on the same panel file.
+Check the record against the contract before you accept it — these are the things the
+renderer will refuse at the end of the run, when every agent has already been paid for, so
+catching them here is worth the thirty seconds:
+
+- If the accountant returned `DIES`, the judge's `verdict` must be `PERMANENT` and
+  `accountant_veto_applied` must be `true`. If it isn't, the veto did not fire.
+- `temporary_gates` must be present with all five booleans. `accountant_survives` must match
+  the accountant's stance and `moat_intact` must match the moat analyst's — those two are read
+  off the panel, not decided by the judge.
+- A `TEMPORARY` verdict needs all five gates `true`, and its `confidence` cannot exceed the
+  lower of the moat analyst's and the contrarian's. An `UNCLEAR` caps at `medium`.
+- A judge at `high` confidence over any persona at `low` confidence is refused, as is a
+  persona at `high` confidence with fewer than three evidence entries.
+
+Any of these means **re-invoke that one agent once** — the judge for a verdict-level problem,
+the persona for its own inflated confidence — on the same inputs.
 
 **If it still comes back wrong, drop that stock**: leave its `<TICKER>-panel.json` and the
 judge's output in the run directory for inspection, do not write a `<TICKER>.json` for it,
@@ -197,9 +210,12 @@ error go away without saying that you did.
 What it refuses, so you can recognise the message: a panel that is not exactly the four
 personas with one seat each; evidence whose `source_url` is not a retrieved http(s)
 address; a stock whose `cagr` or `hard_hit` disagrees with that ticker's row in the
-candidates document, or that is missing from it entirely; and a `DIES` accountant whose
-judge did not return `PERMANENT` with `accountant_veto_applied: true`. Every one of these
-means the record misdescribes what the panel actually produced.
+candidates document, or that is missing from it entirely; a `DIES` accountant whose
+judge did not return `PERMANENT` with `accountant_veto_applied: true`; and every item in the
+step-5 list above — a missing or malformed gate set, a gate asserted against the panel, a
+`TEMPORARY` with a gate unmet or above its confidence cap, a `high`-confidence judge over a
+`low`-confidence seat, a `high`-confidence persona on one or two citations. Every one of these
+means the record misdescribes what the panel actually produced or how well it supported it.
 
 ## 7. Tell the user what happened
 
@@ -212,10 +228,25 @@ CAGRs read as percentages in chat, from the fractions in `deep_dive_candidates`
 (`-0.412339` is `-41.2%`). The report is the authority on formatting — if a figure of yours
 disagrees with it, the report is right and you have made an arithmetic slip.
 
+**A `TEMPORARY` is not a buy call, and your summary is where it most easily turns into one.**
+Report it as what it is: the panel found the decline recoverable and found a discount to
+normalised value in the record on this date. Say the price the finding rests on, because a
+verdict quoted without it reads as a green light. Do not add a target, a sizing view, a "worth
+a look", or an ordering by attractiveness.
+
+**A run with no `TEMPORARY` in it is a normal result and often the correct one.** `TEMPORARY`
+says the market is wrong about a business it has had years to price; the panel is built to
+concede that rarely, and a hunt that returns ten `UNCLEAR`s has told the user something true
+about how much four analysts could establish from public sources. Report it flatly. Do not
+rank the `UNCLEAR`s by which felt closest, do not point at the one that "nearly" cleared the
+gates, and do not soften a `PERMANENT` because the panel liked the business. If the user wants
+the near-thing, they will ask.
+
 Note anything the reader would want to know before trusting the run: a stock dropped for a
 failed persona, hard hits beyond K that no panel reached (the report lists them), a large
-`excluded` count from the screen, or a veto that carried a verdict alone. One line each. Do
-not add investment advice, a recommendation, or a favourite — the verdicts are the output.
+`excluded` count from the screen, a veto that carried a verdict alone, or a verdict that turned
+on a single gate. One line each. Do not add investment advice, a recommendation, or a
+favourite — the verdicts are the output.
 
 ## Failure posture
 

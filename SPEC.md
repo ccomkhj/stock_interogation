@@ -14,6 +14,9 @@ Status: ready-for-agent
 - **Judge**: the synthesis agent producing the final per-stock verdict.
 - **Verdict**: TEMPORARY | PERMANENT | UNCLEAR, with confidence and rationale.
 - **Accountant veto**: forensic-accountant "does not survive" ⇒ verdict forced to PERMANENT.
+- **Standard of proof**: the verdicts are asymmetric. A multi-year decline is presumed to be the market pricing real information, so TEMPORARY must be proven, PERMANENT must be shown, and UNCLEAR is where a record that established neither honestly lands. Absence of evidence of impairment is not evidence of cyclicality.
+- **Gates**: the four conditions all required before the judge may return TEMPORARY — accountant SURVIVES, moat analyst TEMPORARY, a dated recovery mechanism named in the evidence, and the short-seller's strongest claim answered by evidence. Necessary, not sufficient; recorded per stock whatever the verdict, so a report says which test each stock failed.
+- **Confidence rubric**: confidence is assigned from countable properties of the record (evidence entries, how many are primary sources, staleness), identically across all five agents, so the judge compares like with like. Pinned in `docs/verdict-schema.md` and enforced where it is machine-checkable.
 
 ## Problem Statement
 
@@ -65,6 +68,7 @@ Both commands accept natural-language arguments ("nasdaq, last 3 years, only ana
 - **Argument UX**: skills accept natural language and translate to the script's descriptive long flags (`--index`, `--years`, `--scan-worst`, `--deep-dive`). No single-letter flags anywhere. SKILL.md documents example invocations, not a flag table.
 - **Panel orchestration**: for each deep-dive stock, the four persona agents are spawned in parallel; each uses web search (news, filings, earnings, guidance) and returns a structured verdict: stance (temporary/permanent lean or survives/dies for the accountant), confidence, key evidence. The judge runs after the panel per stock, applies the accountant veto, and emits verdict + rationale + dissent.
 - **Verdict vocabulary**: TEMPORARY | PERMANENT | UNCLEAR, with confidence (low/medium/high). Fixed enum so `verdicts.json` is diffable across runs.
+- **Asymmetric decision rule**: the panel is tuned for a rare true positive rather than a broad watchlist, because the two errors do not cost the same — a false TEMPORARY buys a value trap, a false PERMANENT skips one of hundreds of candidates. TEMPORARY therefore carries a burden of proof (the five gates, one of which is a price test) and a confidence ceiling drawn from the two seats whose reads it depends on, while UNCLEAR is a first-class result rather than a fallback. A run returning no TEMPORARY is expected output, not a failed run.
 - **Report**: rendered to `reports/YYYY-MM-DD-hunt.html` from the bundled reference template — summary table (ticker, CAGR, verdict, confidence, one-line thesis), near-miss table, then per-stock sections with each persona's case and the judge's rationale. The template is the single source of report structure so successive runs are visually identical. Reports and `verdicts.json` are committed to git (history is the point).
 - **`verdicts.json`**: append-only run history — run date, parameters, and per-stock verdict records. Future runs may read it to note verdict changes.
 - **Failure posture**: the screen script validates its own output (constituent count sanity, non-empty price frames, NaN handling) and exits non-zero with a human-readable error when yfinance misbehaves; the skill surfaces that error verbatim and stops rather than improvising numbers.
@@ -81,7 +85,7 @@ Tests assert external behavior at CLI seams only — never internal functions, s
 
 ## Out of Scope
 
-- Buy/sell recommendations, position sizing, portfolio tracking, or any brokerage integration. The output is an analytical verdict, not investment advice.
+- Buy/sell recommendations, position sizing, portfolio tracking, or any brokerage integration. The output is an analytical verdict, not investment advice. The `margin_of_safety` gate is not an exception to this: the panel is asked whether the record shows a discount to normalised value, which is part of the impairment question, not a view on whether the reader should own the shares or in what size.
 - Paid or keyed data APIs (FMP, Polygon, Alpha Vantage) and structured fundamental statements; qualitative research is web-search-based.
 - Non-index universes beyond a user-supplied configurable index list (e.g., full-exchange scans, KOSPI support can come later).
 - Backtesting the strategy or verdict accuracy scoring.

@@ -21,6 +21,12 @@ carries the decimal fraction.
 Bad input is refused loudly rather than rendered into a plausible-looking report: an
 unknown verdict, a short panel or evidence without a source URL exits non-zero with a
 message naming the stock, and nothing is written.
+
+The same posture covers the standard of proof, because TEMPORARY is the verdict a reader
+acts on. A TEMPORARY whose own gates were not met, one confident past the panel it rests
+on, or a persona claiming high confidence on a citation or two are all refused here -- they
+misdescribe their own support, and in verdicts.json they would be indistinguishable from
+the verdicts that earned it.
 """
 
 from __future__ import annotations
@@ -41,6 +47,29 @@ FALLBACK_HARD_HIT_THRESHOLD = -0.20
 
 VERDICTS = ("TEMPORARY", "PERMANENT", "UNCLEAR")
 CONFIDENCES = ("low", "medium", "high")
+CONFIDENCE_RANK = {name: rank for rank, name in enumerate(CONFIDENCES)}
+# The five gates on TEMPORARY, in the order the report shows them. The first two are derived
+# from the panel's two unassigned seats and checked against it; the last three are the judge's.
+# margin_of_safety is last because it is the one about the shares rather than the business:
+# the other four can all hold on a company whose recovery is already in the price.
+TEMPORARY_GATES = (
+    "accountant_survives",
+    "moat_intact",
+    "catalyst_named",
+    "bear_case_answered",
+    "margin_of_safety",
+)
+GATE_LABELS = {
+    "accountant_survives": "the accountant returned SURVIVES",
+    "moat_intact": "the moat analyst returned TEMPORARY",
+    "catalyst_named": "a recovery mechanism is named and dated in the evidence",
+    "bear_case_answered": "the short-seller's strongest claim is answered by evidence",
+    "margin_of_safety": "today's price is a figured discount to normalised value",
+}
+# A persona claiming `high` asserts a countable record: see "Confidence, by rubric" in
+# docs/verdict-schema.md. Only the count is checked here -- whether a source is primary is the
+# agent's own call, and is rendered for the reader rather than adjudicated.
+HIGH_CONFIDENCE_EVIDENCE = 3
 PERSONA_STANCES = {
     "forensic-accountant": ("SURVIVES", "DIES"),
     "moat-analyst": ("TEMPORARY", "PERMANENT"),
@@ -263,6 +292,17 @@ def validate_persona(persona: Any, ticker: str) -> None:
         require_fields(item, ("claim", "source_url", "source_title", "as_of"), f"{ticker}: {name} evidence")
         require_source_url(item["source_url"], f"{ticker}: {name} evidence")
 
+    # `high` is defined by the record, not by conviction, and the count is the part of that
+    # definition a script can check. A persona at high confidence on one citation is what the
+    # rubric exists to prevent, and the judge weighs these levels against each other -- so an
+    # inflated one does not merely overstate a section, it moves the verdict.
+    if persona["confidence"] == "high" and len(evidence) < HIGH_CONFIDENCE_EVIDENCE:
+        raise RenderError(
+            f"{ticker}: {name} claims high confidence on {len(evidence)} evidence "
+            f"{'entry' if len(evidence) == 1 else 'entries'} -- the rubric needs at least "
+            f"{HIGH_CONFIDENCE_EVIDENCE} (see 'Confidence, by rubric' in docs/verdict-schema.md)"
+        )
+
 
 def require_source_url(url: Any, where: str) -> None:
     """A real retrieved web address, per the schema -- not merely a present field.
@@ -281,7 +321,7 @@ def require_source_url(url: Any, where: str) -> None:
 
 
 def validate_judge(judge: Any, ticker: str, panel: list[dict[str, Any]]) -> None:
-    require_fields(judge, ("verdict", "confidence", "thesis", "rationale", "dissent", "accountant_veto_applied"), f"{ticker}: judge verdict")
+    require_fields(judge, ("verdict", "confidence", "thesis", "rationale", "dissent", "accountant_veto_applied", "temporary_gates"), f"{ticker}: judge verdict")
     if judge["verdict"] not in VERDICTS:
         raise RenderError(f"{ticker}: judge returned verdict {judge['verdict']!r} -- expected one of {', '.join(VERDICTS)}")
     require_confidence(judge["confidence"], f"{ticker}: judge")
@@ -307,6 +347,98 @@ def validate_judge(judge: Any, ticker: str, panel: list[dict[str, Any]]) -> None
             f"{ticker}: the accountant returned DIES but accountant_veto_applied is false "
             "-- the veto fired and the report has to be able to say so"
         )
+
+    # After the veto, so a DIES record is refused for the veto it broke rather than for the
+    # gate that broke with it -- the same violation, but only one of the two messages tells
+    # the pipeline which rule it has to satisfy.
+    validate_gates(judge, ticker, {entry["persona"]: entry["stance"] for entry in panel})
+    validate_judge_confidence(
+        judge, ticker, {entry["persona"]: entry["confidence"] for entry in panel}
+    )
+
+
+def validate_gates(judge: dict[str, Any], ticker: str, stances: dict[str, str]) -> None:
+    """The five gates on TEMPORARY, and the two of them the panel itself decides.
+
+    TEMPORARY is the verdict that has to be proven -- it says the market is wrong about a
+    business it has had years to price. The gates are that burden of proof made observable, so
+    a reader can see which test a stock failed rather than inferring it from prose, and a
+    TEMPORARY that skipped one is refused rather than archived alongside the real ones.
+    """
+    gates = judge["temporary_gates"]
+    require_fields(gates, TEMPORARY_GATES, f"{ticker}: judge's temporary_gates")
+    unknown = sorted(set(gates) - set(TEMPORARY_GATES))
+    if unknown:
+        raise RenderError(
+            f"{ticker}: judge's temporary_gates has unknown {'gate' if len(unknown) == 1 else 'gates'} "
+            f"{', '.join(unknown)} -- the gates are {', '.join(TEMPORARY_GATES)} and nothing else"
+        )
+    for gate in TEMPORARY_GATES:
+        if not isinstance(gates[gate], bool):
+            raise RenderError(f"{ticker}: judge's temporary_gates.{gate} must be true or false")
+
+    # Two gates belong to the panel's unassigned seats, so the judge reports them rather than
+    # deciding them. Asserting one the panel contradicts is the failure this catches: it would
+    # let a TEMPORARY verdict clear a bar the personas that own it say was never cleared.
+    derived = {
+        "accountant_survives": stances["forensic-accountant"] == "SURVIVES",
+        "moat_intact": stances["moat-analyst"] == "TEMPORARY",
+    }
+    for gate, expected in derived.items():
+        if gates[gate] is not expected:
+            raise RenderError(
+                f"{ticker}: judge's temporary_gates.{gate} is {str(gates[gate]).lower()} but the "
+                f"panel says {str(expected).lower()} -- {GATE_LABELS[gate]} is read off the panel, "
+                "not decided by the judge"
+            )
+
+    if judge["verdict"] == "TEMPORARY":
+        failed = [gate for gate in TEMPORARY_GATES if not gates[gate]]
+        if failed:
+            raise RenderError(
+                f"{ticker}: judge returned TEMPORARY with "
+                f"{', '.join(failed)} not met -- all five gates must hold "
+                f"({'; '.join(GATE_LABELS[gate] for gate in failed)})"
+            )
+
+
+def validate_judge_confidence(judge: dict[str, Any], ticker: str,
+                              confidences: dict[str, str]) -> None:
+    """The judge's confidence caps, per 'Confidence, by rubric' in docs/verdict-schema.md.
+
+    The judge has no evidence of its own, so its confidence is a claim about the panel's --
+    and these two ceilings follow from the panel arithmetic rather than from judgement, which
+    is why they are checked here instead of merely asked for in the prompt.
+    """
+    rank = CONFIDENCE_RANK[judge["confidence"]]
+
+    if judge["verdict"] == "TEMPORARY":
+        # Both seats have to be right for a buy case to exist, so the weaker of the two bounds
+        # the verdict. Without this, a confident judge can launder two hesitant reads into a
+        # high-confidence TEMPORARY, which is exactly the record a reader would act on.
+        binding = min(
+            ("moat-analyst", "contrarian"), key=lambda name: CONFIDENCE_RANK[confidences[name]]
+        )
+        if rank > CONFIDENCE_RANK[confidences[binding]]:
+            raise RenderError(
+                f"{ticker}: judge returned TEMPORARY at {judge['confidence']} confidence over a "
+                f"{confidences[binding]}-confidence {binding} -- a TEMPORARY caps at the lower "
+                "of the moat-analyst's and the contrarian's confidence"
+            )
+
+    if judge["verdict"] == "UNCLEAR" and rank > CONFIDENCE_RANK["medium"]:
+        raise RenderError(
+            f"{ticker}: judge returned UNCLEAR at high confidence -- an UNCLEAR says the "
+            "question is open, which caps it at medium"
+        )
+
+    if judge["confidence"] == "high":
+        thin = sorted(name for name, level in confidences.items() if level == "low")
+        if thin:
+            raise RenderError(
+                f"{ticker}: judge claims high confidence over a low-confidence "
+                f"{', '.join(thin)} -- the judge's confidence is bounded by the panel's"
+            )
 
 
 def require_fields(record: Any, fields: tuple[str, ...], where: str) -> None:
@@ -448,6 +580,7 @@ def render_stocks(template: Template, stocks: list[dict[str, Any]], parameters: 
             thesis=stock["judge"]["thesis"],
             badge_html=veto_badge(template, stock),
             personas_html=render_panel(template, stock["panel"]),
+            gates_html=render_gates(template, stock["judge"]),
             rationale_html=prose(stock["judge"]["rationale"]),
             dissent_html=(
                 prose(stock["judge"]["dissent"])
@@ -482,6 +615,26 @@ def render_panel(template: Template, panel: list[dict[str, Any]]) -> str:
         )
         for entry in ordered
     )
+
+
+def render_gates(template: Template, judge: dict[str, Any]) -> str:
+    """The five gates as a met/not-met list, shown whatever the verdict.
+
+    On a TEMPORARY they are the bar the judge says it cleared; on the other two they are the
+    more useful half, because they name the test the stock failed rather than leaving a reader
+    to infer it from the rationale.
+    """
+    gates = judge["temporary_gates"]
+    items = "".join(
+        template.fill(
+            "gate_item",
+            state="met" if gates[gate] else "failed",
+            mark="✓" if gates[gate] else "✗",
+            label=GATE_LABELS[gate],
+        )
+        for gate in TEMPORARY_GATES
+    ).rstrip("\n")
+    return template.fill("gates_list", items_html=items)
 
 
 def veto_badge(template: Template, stock: dict[str, Any]) -> str:
